@@ -1220,7 +1220,7 @@ class Launcher {
 
     // ---------- 플랜 칸 고양이 ----------
     Image catImg; TextBlock catText; BitmapSource[] catWork, catRest; DispatcherTimer catTimer; int catFrame, catPoll = 99, catSlow; bool catBusy, catShown;
-    bool showEnded, catMain; int catAgents; Border catScene; DateTime catIdleSince = DateTime.MinValue; int catHold; static readonly int[] WORK_HOLD = { 1, 1, 1, 1 };
+    bool showEnded, catMain; int catAgents; TermTab catTab; readonly Dictionary<TermTab, bool> catWas = new Dictionary<TermTab, bool>(); readonly Dictionary<TermTab, DateTime> catIdleAt = new Dictionary<TermTab, DateTime>(); Border catScene; int catHold; static readonly int[] WORK_HOLD = { 1, 1, 1, 1 };
     void InitCat() {
         catImg = F<Image>("CatImg"); catText = F<TextBlock>("CatText"); catScene = F<Border>("CatScene");
         if (catImg == null) return;
@@ -1236,6 +1236,10 @@ class Launcher {
         catScene.Background = new ImageBrush(CatArt.Background(busy)) { Stretch = Stretch.UniformToFill, AlignmentX = busy ? AlignmentX.Left : AlignmentX.Right, AlignmentY = AlignmentY.Bottom };
     }
     // 훅이 남긴 표시(Claude가 입력을 받으면 생기고, 답을 마치면 지워짐)가 있고 터미널 출력이 30초 안에 있었으면 작업 중.
+    int CatAgentCount(TermTab t) {
+        if (t == null || t.Pane == null) return 0;
+        return (Get(t.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().Count(x => { var st = Str(x, "status"); return st == "running" || st == "pending"; });
+    }
     bool TabBusy(TermTab t) {
         if (t == null || t.Exited || t.Pty == null || t.Key == null) return false;
         if ((DateTime.UtcNow - t.LastOut).TotalSeconds > 30) return false;
@@ -1254,24 +1258,33 @@ class Launcher {
             try { if (activeTab != null) st = File.GetLastWriteTimeUtc(StatusPath(activeTab.Key + "-busy")); } catch { }
             catText.Text = st.Year > 2000 ? "영차! " + Took(DateTime.UtcNow - st) + "째 작업 중" : "영차! 열심히 작업 중";
         } else {
-            if (catIdleSince == DateTime.MinValue) { catText.Text = "쿨… 쉬는 중"; return; }
-            var d = DateTime.UtcNow - catIdleSince;
+            DateTime since;
+            if (activeTab == null || !catIdleAt.TryGetValue(activeTab, out since)) since = activeTab != null && activeTab.LastOut.Year > 2000 ? activeTab.LastOut : DateTime.MinValue;
+            if (since == DateTime.MinValue) { catText.Text = "쿨… 쉬는 중"; return; }
+            var d = DateTime.UtcNow - since;
             catText.Text = d.TotalSeconds < 60 ? "다 했다! 이제 쉬는 중" : "쿨… " + (d.TotalMinutes < 60 ? (int)d.TotalMinutes + "분" : (int)d.TotalHours + "시간 " + d.Minutes + "분") + "째 낮잠 중";
         }
     }
     void CatTick() {
         if (panel == null || panel.Visibility != Visibility.Visible) return;
+        // 다른 세션을 누르면 바로 그 세션 상태로 다시 그린다.
+        if (activeTab != catTab) { catTab = activeTab; catPoll = 5; catShown = false; }
         if (++catPoll >= 5) {
-            catPoll = 0; bool mainBusy = TabBusy(activeTab);
+            catPoll = 0;
+            // 쉬기 시작한 시각은 세션마다 따로 기억한다(보이지 않는 세션도 함께 살핀다).
+            foreach (var k in catWas.Keys.Where(k => !tabs.Contains(k)).ToList()) { catWas.Remove(k); catIdleAt.Remove(k); }
+            foreach (var t in tabs) {
+                bool tb = TabBusy(t) || CatAgentCount(t) > 0; bool was;
+                if (catWas.TryGetValue(t, out was) && was && !tb) catIdleAt[t] = DateTime.UtcNow;
+                if (tb) catIdleAt.Remove(t);
+                catWas[t] = tb;
+            }
+            bool mainBusy = TabBusy(activeTab);
             // 메인 Claude가 답을 마쳐도 에이전트가 일하고 있으면 작업 장면을 그대로 두고 말풍선만 바꾼다.
-            catAgents = 0;
-            if (activeTab != null && activeTab.Pane != null)
-                catAgents = (Get(activeTab.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().Count(x => { var st = Str(x, "status"); return st == "running" || st == "pending"; });
+            catAgents = CatAgentCount(activeTab);
             catMain = mainBusy;
             bool b = mainBusy || catAgents > 0;
             if (b != catBusy || !catShown) {
-                if (catShown && catBusy && !b) catIdleSince = DateTime.UtcNow;
-                if (b) catIdleSince = DateTime.MinValue;
                 catBusy = b; catShown = true; catFrame = -1; catSlow = 0;
                 SetCatBg(b);
                 catImg.ToolTip = b ? "Claude가 일하고 있습니다" : "Claude가 답을 마치고 쉬고 있습니다";
