@@ -28,6 +28,8 @@ using WV2 = Microsoft.Web.WebView2.Wpf.WebView2;
 
 public class Session {
     public string Id, FilePath, Cwd, Title, First, Project, Worktree;
+    // Kind: null이면 클로드 세션, "gemini"면 agy(제미나이) 대화. PlanId: 제미나이 대화의 플랜 파일 이름.
+    public string Kind, PlanId;
     // Rel: 최상위 폴더에서 본 작업 폴더(최상위는 ""), Wt: 작업본(.claude\worktrees\이름) 이름. 읽을 때마다 Cwd에서 다시 계산한다.
     public string Rel, Wt;
     public DateTime Time; public long Len; public long Stamp;
@@ -35,7 +37,11 @@ public class Session {
 public class Proj {
     public string Name, Dir, Display; public int Count; public DateTime Last;
     // 폴더 트리: Count는 이 폴더에서 연 세션, Total은 하위 폴더까지 합친 수. Depth는 들여쓰기 단계.
-    public int Total, Depth; public bool HasKids, Open;
+    public int Total, Depth, WtCount; public bool HasKids, Open;
+    // Top: 이 줄이 속한 프로젝트(최상위 바로 아래 폴더). Wt: 작업본 줄이면 그 작업본 이름.
+    public string Top, Wt;
+    // 열린 탭 줄이면 Tab(TermTab)과 그 줄이 매달린 폴더 줄(Parent).
+    public object Tab; public Proj Parent;
     public string Rel { get { return Name == "." ? "" : Name; } }
 }
 
@@ -182,7 +188,7 @@ static class Scanner {
         }
     }
 
-    static void Annotate(Session s) {
+    public static void Annotate(Session s) {
         s.Rel = null; s.Wt = null;
         if (s.Cwd == null) return;
         string cwd = s.Cwd.TrimEnd('\\'), rel;
@@ -215,40 +221,45 @@ static class Scanner {
         return rel.Equals(folder, StringComparison.OrdinalIgnoreCase) || rel.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
     }
 
-    // 폴더 트리를 펼친 순서대로 한 줄씩 늘어놓는다. 맨 위는 최상위 폴더, 그 아래 최상위의 하위 폴더들(들여쓰기 0단계).
-    // 들어가는 폴더: 최상위 바로 아래 폴더, 세션을 연 폴더와 그 위 폴더들, 펼친 폴더의 하위 폴더.
+    // 왼쪽 트리(Orca처럼): 맨 위 최상위 폴더, 그 아래 프로젝트(최상위 바로 아래 폴더)만 둔다. 하위 폴더는 보이지 않는다.
+    // 프로젝트를 펼치면 그 안의 작업본(.claude\worktrees\이름)이 한 줄씩 나온다. 하위 폴더에서 연 세션은 그 프로젝트의 세션으로 센다.
+    public static string TopOf(string rel) { if (string.IsNullOrEmpty(rel)) return ""; int i = rel.IndexOf('\\'); return i < 0 ? rel : rel.Substring(0, i); }
+    static List<string> DiskWorktrees(string top) {
+        var res = new List<string>();
+        try { var d = new DirectoryInfo(Path.Combine(Root, top, ".claude", "worktrees")); if (d.Exists) foreach (var w in d.GetDirectories()) res.Add(w.Name); } catch { }
+        return res;
+    }
     public static List<Proj> Tree(List<Session> all, ICollection<string> open) {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "" };
-        foreach (var k in DiskKids("")) set.Add(k);
-        foreach (var s in all) { string r = s.Rel; while (r != null && r.Length > 0 && set.Add(r)) r = ParentOf(r); }
-        foreach (var o in open.Where(x => x.Length > 0).OrderBy(x => x.Count(c => c == '\\')))
-            if (set.Contains(o)) foreach (var k in DiskKids(o)) set.Add(k);
-        var kids = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var n in set) { if (n.Length == 0) continue; string p = ParentOf(n); List<string> l; if (!kids.TryGetValue(p, out l)) kids[p] = l = new List<string>(); l.Add(n); }
+        var tops = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in DiskKids("")) tops.Add(k);
+        foreach (var s in all) { string t = TopOf(s.Rel); if (t.Length > 0) tops.Add(t); }
         var res = new List<Proj>();
-        Func<string, int, Proj> make = (n, depth) => {
-            var own = all.Where(x => x.Rel.Equals(n, StringComparison.OrdinalIgnoreCase)).ToList();
+        var rootOwn = all.Where(x => x.Rel != null && x.Rel.Length == 0 && x.Wt == null).ToList();
+        res.Add(new Proj { Name = ".", Dir = Root, Depth = 0, Display = "Claude 폴더 (최상위)", Count = rootOwn.Count, Total = all.Count,
+            Last = all.Count > 0 ? all.Max(x => x.Time) : DateTime.MinValue });
+        var list = tops.Select(n => {
             var sub = all.Where(x => Under(x.Rel, n)).ToList();
-            var p = new Proj { Name = n.Length == 0 ? "." : n, Dir = n.Length == 0 ? Root : Path.Combine(Root, n), Depth = depth };
-            p.Display = n.Length == 0 ? "Claude 폴더 (최상위)" : Path.GetFileName(n);
-            p.Count = own.Count; p.Total = sub.Count;
-            p.Last = sub.Count > 0 ? sub.Max(x => x.Time) : DateTime.MinValue;
-            p.Open = n.Length > 0 && open.Contains(n);
-            return p;
-        };
-        res.Add(make("", 0));
-        Action<string, int> walk = null;
-        walk = (parent, depth) => {
-            List<string> l; if (!kids.TryGetValue(parent, out l)) return;
-            foreach (var p in l.Select(n => make(n, depth)).OrderByDescending(p => p.Last).ThenBy(p => p.Display, StringComparer.CurrentCultureIgnoreCase)) {
-                List<string> kl;
-                p.HasKids = (kids.TryGetValue(p.Rel, out kl) && kl.Count > 0) || (!p.Open && DiskKids(p.Rel).Count > 0);
-                if (!p.HasKids) p.Open = false;
-                res.Add(p);
-                if (p.Open) walk(p.Rel, depth + 1);
+            var wts = new HashSet<string>(sub.Where(x => x.Wt != null).Select(x => x.Wt), StringComparer.OrdinalIgnoreCase);
+            foreach (var w in DiskWorktrees(n)) wts.Add(w);
+            var p = new Proj { Name = n, Top = n, Dir = Path.Combine(Root, n), Depth = 0, Display = n,
+                Count = sub.Count(x => x.Wt == null), Total = sub.Count, WtCount = wts.Count,
+                Last = sub.Count > 0 ? sub.Max(x => x.Time) : DateTime.MinValue };
+            p.HasKids = wts.Count > 0; p.Open = p.HasKids && open.Contains(n);
+            return new { p, sub, wts };
+        }).OrderByDescending(x => x.p.Last).ThenBy(x => x.p.Display, StringComparer.CurrentCultureIgnoreCase);
+        foreach (var it in list) {
+            res.Add(it.p);
+            if (!it.p.Open) continue;
+            foreach (var w in it.wts.Select(w => new { w, ss = it.sub.Where(x => w.Equals(x.Wt, StringComparison.OrdinalIgnoreCase)).ToList() })
+                                    .OrderByDescending(x => x.ss.Count > 0 ? x.ss.Max(s => s.Time) : DateTime.MinValue)) {
+                // 작업본 폴더: 세션이 열린 곳을 따른다(하위 폴더의 작업본도 있다). 세션이 없으면 프로젝트 바로 아래 작업본.
+                string dir = Path.Combine(Root, it.p.Top, ".claude", "worktrees", w.w);
+                var s0 = w.ss.FirstOrDefault(s => s.Cwd != null);
+                if (s0 != null) { string mark = "\\.claude\\worktrees\\" + w.w; int k = s0.Cwd.IndexOf(mark, StringComparison.OrdinalIgnoreCase); if (k > 0) dir = s0.Cwd.Substring(0, k + mark.Length); }
+                res.Add(new Proj { Name = it.p.Top + "\\.claude\\worktrees\\" + w.w, Top = it.p.Top, Wt = w.w, Dir = dir, Depth = 1, Display = w.w,
+                    Count = w.ss.Count, Total = w.ss.Count, Last = w.ss.Count > 0 ? w.ss.Max(s => s.Time) : DateTime.MinValue });
             }
-        };
-        walk("", 0);
+        }
         return res;
     }
 }
@@ -387,15 +398,21 @@ static class CatArt {
 
 class TermTab {
     public int Id; public string Title, Dir, Cmd, SessionId;
+    // Kind: null이면 클로드 탭, "gemini"면 agy 탭. GemAg: 이 탭의 클로드가 부른 agy(제미나이) 에이전트 카드.
+    public string Kind, PlanId; public Dictionary<string, object> GemAg; public DateTime GemAgM;
     public bool Started, Exited; public Pty Pty; public string Key;
     public Dictionary<string, object> St, Pane; public DateTime StM, PaneM;
     public string PendModel, PendEffort; public DateTime PendAt;
     public bool HandoffWaiting; public string HandoffTranscript; public long HandoffOffset; public DateTime HandoffAt;
     public bool Ultra, UltraPending; public DateTime UltraSetAt; public long UltraScan = -1; public bool UltraFlag;
     public readonly StringBuilder Buf = new StringBuilder(); public bool FlushPending; public DateTime LastOut;
+    // 세션 간 편지: 사용자가 마지막으로 친 때, 마지막으로 편지를 넣은 때.
+    public DateTime LastInput, MailAt;
 }
 
-public class ProjVM { public Proj P { get; set; } public string Display { get; set; } public string Sub { get; set; } public string Glyph { get; set; }
+public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj P { get; set; } public string Display { get; set; } public string Glyph { get; set; }
+    string sub; public string Sub { get { return sub; } set { if (sub == value) return; sub = value; var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("Sub")); } }
+    public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
     public Thickness Indent { get; set; } public string Chev { get; set; } public Visibility ChevVis { get; set; } public List<GuideVM> Guides { get; set; } }
 // 폴더 트리 연결선 한 토막(세로줄 또는 가로 눈금).
 public class GuideVM { public Thickness M { get; set; } public double W { get; set; } public double H { get; set; } public VerticalAlignment VA { get; set; } }
@@ -404,7 +421,7 @@ public class SessVM { public Session S { get; set; } public string Title { get; 
 
 class Launcher {
     Window w; ListBox lbProj, lbSess; TextBox search, newName; TextBlock hint, txtProj, txtProjSub, status, emptyText, newErr; FrameworkElement empty, newBox; Grid content, termHost;
-    Button btnOpen, btnNew, btnFolder, btnRefresh, btnMax, btnNewProj;
+    Button btnOpen, btnNew, btnFolder, btnRefresh, btnMax, btnNewProj, btnGem;
     FrameworkElement listPane, termCard, tabScroll; StackPanel tabStrip; Panel folderStrip; string tabFolder; readonly Dictionary<string, TermTab> lastInFolder = new Dictionary<string, TermTab>(StringComparer.OrdinalIgnoreCase);
     List<Session> all = new List<Session>(); List<Proj> projects = new List<Proj>(); List<SessVM> shown = new List<SessVM>();
     DateTime lastScan = DateTime.MinValue; bool scanning; string shot; bool demo;
@@ -508,6 +525,7 @@ class Launcher {
         btnRefresh.Click += delegate { Rescan(); };
         btnOpen.Click += delegate { OpenSelected(); };
         btnNew.Click += delegate { NewSession(); };
+        btnGem = F<Button>("BtnGem"); btnGem.Click += delegate { NewGemini(); };
         btnFolder.Click += delegate { var p = CurProj(); if (p != null && Directory.Exists(p.Dir)) Process.Start("explorer.exe", "\"" + p.Dir + "\""); };
 
         // 새 프로젝트
@@ -528,14 +546,22 @@ class Launcher {
         lbProj.SelectionChanged += delegate { if (search.Text.Length > 0) search.Text = ""; else ShowSessions(null); };
         // 프로젝트 줄을 눌렀을 때만 세션 목록으로 넘어간다. 아래 빈 곳을 누르면 아무 일도 없다.
         lbProj.PreviewMouseLeftButtonUp += (s, e) => {
+            var row = ItemsControl.ContainerFromElement(lbProj, e.OriginalSource as DependencyObject) as ListBoxItem;
+            var rv = row == null ? null : row.DataContext as ProjVM;
+            if (rv != null && rv.P.Tab != null) { var tt = (TermTab)rv.P.Tab; if (activeTab != tt) Activate(tt); return; }
             if (activeTab == null) return;
-            if (ItemsControl.ContainerFromElement(lbProj, e.OriginalSource as DependencyObject) is ListBoxItem) Activate(null);
+            if (row != null) Activate(null);
         };
         lbProj.PreviewKeyDown += (s, e) => {
             var vm = lbProj.SelectedItem as ProjVM; var p = vm == null ? null : vm.P;
+            if (p != null && p.Tab != null) {
+                if (e.Key == Key.Enter || e.Key == Key.Right) { Activate((TermTab)p.Tab); e.Handled = true; }
+                else if (e.Key == Key.Left) { SelectDir(p.Parent.Name); e.Handled = true; }
+                return;
+            }
             if (e.Key == Key.Right && p != null && p.HasKids && !p.Open) { ToggleDir(p, true); e.Handled = true; }
             else if (e.Key == Key.Left && p != null && p.Open) { ToggleDir(p, false); e.Handled = true; }
-            else if (e.Key == Key.Left && p != null && p.Rel.Length > 0) { SelectDir(p.Rel.Contains("\\") ? p.Rel.Substring(0, p.Rel.LastIndexOf('\\')) : "."); e.Handled = true; }
+            else if (e.Key == Key.Left && p != null && p.Rel.Length > 0) { SelectDir(p.Wt != null ? p.Top : "."); e.Handled = true; }
             else if (e.Key == Key.Enter || e.Key == Key.Right) { Activate(null); FocusSess(); e.Handled = true; }
         };
         // 폴더 앞 꺾쇠를 누르면 펼치고 접는다. 폴더 줄을 두 번 눌러도 된다.
@@ -562,7 +588,9 @@ class Launcher {
         ((MenuItem)cm.Items[0]).Click += delegate { OpenSelected(); };
         ((MenuItem)cm.Items[1]).Click += delegate { var x = CurSess(); if (x != null && Directory.Exists(x.Cwd)) Process.Start("explorer.exe", "\"" + x.Cwd + "\""); };
         ((MenuItem)cm.Items[2]).Click += delegate { var x = CurSess(); if (x != null) { Clipboard.SetText(x.Id); status.Text = "세션 ID를 복사했습니다."; } };
-        ((MenuItem)cm.Items[3]).Click += delegate { var x = CurSess(); if (x != null && SafeId(x.Id)) LaunchExternal(x.Cwd, "--resume " + x.Id, x.Title); };
+        ((MenuItem)cm.Items[3]).Click += delegate { var x = CurSess();
+            if (x != null && x.Kind != null) { var a = FindAgy(); if (a != null && SafeId(x.Id)) LaunchExternalCmd(x.Cwd, "powershell.exe -NoLogo -NoExit -Command & '" + a.Replace("'", "''") + "' --conversation " + x.Id, x.Title); return; }
+            if (x != null && SafeId(x.Id)) LaunchExternal(x.Cwd, "--resume " + x.Id, x.Title); };
 
         w.PreviewKeyDown += (s, e) => {
             if (web != null && web.IsKeyboardFocusWithin) return;   // 터미널 입력은 그대로 터미널로
@@ -618,7 +646,8 @@ class Launcher {
         return t.ToString("yyyy.M.d HH:mm");
     }
 
-    Proj CurProj() { var v = lbProj.SelectedItem as ProjVM; return v == null ? null : v.P; }
+    Proj CurProj() { var v = lbProj.SelectedItem as ProjVM; return v == null ? null : (v.P.Parent ?? v.P); }
+    string RawProjName() { var v = lbProj.SelectedItem as ProjVM; return v == null ? null : v.P.Name; }
     Session CurSess() { var v = lbSess.SelectedItem as SessVM; return v == null ? null : v.S; }
 
     public void PreSelect(string name) { pendingProj = name; }
@@ -635,23 +664,29 @@ class Launcher {
     // 트리를 다시 그린다. 고른 폴더가 접힌 폴더 안에 있으면 위 폴더를 펼친다.
     void BindTree(string keepProj, string keepSess) {
         if (keepProj != null && keepProj != ".") {
-            string r = keepProj; int i;
-            while ((i = r.LastIndexOf('\\')) > 0) { r = r.Substring(0, i); openDirs.Add(r); }
+            // 작업본 줄을 고른 채로 다시 그리면 그 프로젝트를 펼쳐 둔다. 예전 판의 하위 폴더 이름이면 그 프로젝트로 간다.
+            int i = keepProj.IndexOf('\\');
+            if (keepProj.IndexOf("\\.claude\\worktrees\\", StringComparison.OrdinalIgnoreCase) > 0) openDirs.Add(keepProj.Substring(0, i));
+            else if (i > 0) keepProj = keepProj.Substring(0, i);
         }
-        projects = Scanner.Tree(all, openDirs);
+        // 작업본에서 연 탭이 있으면 그 프로젝트를 펼쳐 둔다(저장하지는 않는다).
+        var openNow = new HashSet<string>(openDirs, StringComparer.OrdinalIgnoreCase);
+        foreach (var tb in tabs) { var pl = TabPlace(tb); if (pl[1] != null) openNow.Add(pl[0]); }
+        projects = WithTabRows(Scanner.Tree(all, openNow));
+        treeSig = TreeSig(); treeReady = true;
         // 단계: 최상위 Claude 폴더가 0, 그 안의 폴더가 1, 그 아래가 2…. 단계마다 들여 쓰고 연결선을 긋는다.
         const double S = 28;
         var lvl = projects.Select(p => p.Name == "." ? 0 : p.Depth + 1).ToList();
         var vms = projects.Select((p, i) => new ProjVM { P = p, Display = p.Display,
-            Glyph = p.Name == "." ? "\xE80F" : (p.Open ? "\xE838" : "\xE8B7"),
+            Glyph = p.Tab != null ? "\xE756" : p.Name == "." ? "\xE80F" : p.Wt != null ? "\xE71B" : (p.Open ? "\xE838" : "\xE8B7"),
             Indent = new Thickness(lvl[i] * S, 0, 0, 0),
             Guides = TreeGuides(lvl, i, S, p.HasKids),
             Chev = p.Open ? "\xE70D" : "\xE76C",
             ChevVis = p.HasKids ? Visibility.Visible : Visibility.Hidden,
-            Sub = DirSub(p) }).ToList();
+            Sub = p.Tab != null ? TabSub((TermTab)p.Tab) : DirSub(p) }).ToList();
         lbProj.ItemsSource = vms;
         int k = keepProj == null ? -1 : projects.FindIndex(p => p.Name.Equals(keepProj, StringComparison.OrdinalIgnoreCase));
-        if (k < 0) k = projects.FindIndex(p => p.Total > 0);
+        if (k < 0) k = projects.FindIndex(p => p.Total > 0 && p.Tab == null);
         lbProj.SelectedIndex = k >= 0 ? k : (projects.Count > 0 ? 0 : -1);
         if (lbProj.SelectedItem != null) lbProj.ScrollIntoView(lbProj.SelectedItem);
         ShowSessions(keepSess);
@@ -673,6 +708,8 @@ class Launcher {
     static string DirSub(Proj p) {
         if (p.Total == 0) return "세션 없음";
         string w = " · " + When(p.Last);
+        if (p.Wt != null) return "작업본 · 세션 " + p.Count + "개" + w;
+        if (p.Name != ".") return "세션 " + p.Count + "개" + (p.WtCount > 0 ? " · 작업본 " + p.WtCount + "개" : "") + w;
         if (p.Count == p.Total) return "세션 " + p.Count + "개" + w;
         if (p.Count == 0) return "하위에 " + p.Total + "개" + w;
         return "세션 " + p.Count + "개 (+" + (p.Total - p.Count) + ")" + w;
@@ -708,6 +745,7 @@ class Launcher {
     void UpdateButtons() {
         btnOpen.IsEnabled = CurSess() != null;
         btnNew.IsEnabled = CurProj() != null;
+        btnGem.IsEnabled = CurProj() != null && FindAgy() != null;
         btnFolder.IsEnabled = CurProj() != null;
     }
 
@@ -715,8 +753,12 @@ class Launcher {
         var p = CurProj();
         if (keepId == null) { var c = CurSess(); if (c != null) keepId = c.Id; }
         string q = search.Text.Trim();
-        string sel = p == null ? null : p.Rel;
-        Func<Session, bool> inDir = s => sel != null && (withSub ? Scanner.Under(s.Rel, sel) : s.Rel.Equals(sel, StringComparison.OrdinalIgnoreCase));
+        string sel = p == null ? null : p.Wt != null ? p.Top : p.Rel;
+        // 최상위: 바로 그 폴더의 세션(하위 보기를 켜면 전부). 프로젝트: 하위 폴더까지 합친 세션 중 작업본 밖의 것. 작업본: 그 작업본의 세션.
+        Func<Session, bool> inDir = s => sel != null && s.Rel != null && (
+            p.Wt != null ? (p.Wt.Equals(s.Wt, StringComparison.OrdinalIgnoreCase) && Scanner.Under(s.Rel, p.Top))
+            : p.Name == "." ? (withSub || (s.Rel.Length == 0 && s.Wt == null))
+            : (s.Wt == null && Scanner.Under(s.Rel, sel)));
         var list = p == null ? new List<Session>() : all.Where(inDir)
             .Where(s => q.Length == 0 || (s.Title ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
                        || (s.First ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
@@ -729,8 +771,8 @@ class Launcher {
             string prev = s.First == null || s.First == s.Title ? "" : OneLine(CleanPreview(s.First), 300);
             return new SessVM { S = s, Title = s.Title, When = s.Time.ToString("HH:mm"), Group = DayGroup(s.Time), Sub = prev,
                 Worktree = subDir, WtVis = subDir.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
-                Wt = wt == null ? null : "작업본 " + wt, WtNameVis = wt == null ? Visibility.Collapsed : Visibility.Visible,
-                RowVis = subDir.Length == 0 && wt == null && prev.Length == 0 ? Visibility.Collapsed : Visibility.Visible };
+                Wt = wt == null || p.Wt != null ? null : "작업본 " + wt, WtNameVis = wt == null || p.Wt != null ? Visibility.Collapsed : Visibility.Visible,
+                RowVis = subDir.Length == 0 && (wt == null || p.Wt != null) && prev.Length == 0 ? Visibility.Collapsed : Visibility.Visible };
         }).ToList();
         var view = new System.Windows.Data.ListCollectionView(shown);
         view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));
@@ -740,7 +782,8 @@ class Launcher {
         if (p != null) {
             txtProj.Text = p.Display;
             int total = all.Count(inDir);
-            int own = all.Count(s => s.Rel.Equals(sel, StringComparison.OrdinalIgnoreCase)), deep = all.Count(s => Scanner.Under(s.Rel, sel));
+            // '하위 폴더 세션도 보기'는 최상위 폴더에만 둔다. 프로젝트는 하위 폴더 세션을 늘 함께 보인다.
+            int own = all.Count(s => s.Rel != null && s.Rel.Length == 0 && s.Wt == null), deep = p.Name == "." ? all.Count : own;
             txtProjSub.Text = p.Dir + "   ·   " + (q.Length > 0 ? ("검색 결과 " + shown.Count + "개 / 전체 " + total + "개") : ("세션 " + total + "개"));
             btnSub.Visibility = deep > own ? Visibility.Visible : Visibility.Collapsed;
             txtSub.Inlines.Clear();
@@ -760,12 +803,13 @@ class Launcher {
         status.Text = "세션 목록을 읽는 중…";
         ThreadPool.QueueUserWorkItem(delegate {
             List<Session> list; try { list = Scanner.ScanAll(); } catch { list = new List<Session>(); }
+            try { list.AddRange(LoadGemSessions()); } catch { }
             w.Dispatcher.BeginInvoke((Action)delegate {
                 var cp = CurProj(); string keepProj = pendingProj ?? (cp != null ? cp.Name : null);
                 var cs = CurSess(); string keepSess = cs != null ? cs.Id : null;
                 all = list;
                 BindTree(keepProj, keepSess);
-                status.Text = "프로젝트 " + projects.Count(p => p.Depth == 0 && p.Name != ".") + "개  ·  세션 " + all.Count + "개  ·  " + DateTime.Now.ToString("HH:mm") + " 기준";
+                status.Text = "프로젝트 " + projects.Count(p => p.Depth == 0 && p.Name != "." && p.Tab == null) + "개  ·  세션 " + all.Count + "개  ·  " + DateTime.Now.ToString("HH:mm") + " 기준";
                 scanning = false; lastScan = DateTime.Now;
                 if (pendingProj != null) {
                     pendingProj = null;
@@ -843,7 +887,7 @@ class Launcher {
         }
         int id = Convert.ToInt32(m["id"]);
         var tab = tabs.FirstOrDefault(x => x.Id == id); if (tab == null) return;
-        if (t == "i") { if (tab.Pty != null) tab.Pty.Write(m["d"] as string ?? ""); }
+        if (t == "i") { string d = m["d"] as string ?? ""; if (!Regex.IsMatch(d, @"^\x1b\[(I|O|<[\d;]+[Mm])$")) tab.LastInput = DateTime.UtcNow; if (tab.Pty != null) tab.Pty.Write(d); }
         else if (t == "r") {
             int cols = Convert.ToInt32(m["cols"]), rows = Convert.ToInt32(m["rows"]);
             if (!tab.Started) StartTab(tab, cols, rows); else if (tab.Pty != null) tab.Pty.Resize(cols, rows);
@@ -866,6 +910,9 @@ class Launcher {
         });
         tab.Pty = p;
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_TAB", tab.Key);
+        // 제미나이 탭이면 훅(gemini-hook.js)이 탭 상태를 쓰도록 알린다. 클로드 탭이면 지워서, 그 안에서 부른 agy는 에이전트 카드로 남는다.
+        Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_KIND", tab.Kind);
+        Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_PLAN", tab.PlanId);
         try { p.Start(tab.Cmd, tab.Dir, cols, rows); }
         catch (Exception ex) {
             tab.Exited = true;
@@ -881,7 +928,7 @@ class Launcher {
         if (LogPath != null && s.Length > 0) try { File.AppendAllText(LogPath + ".term" + tab.Id + ".txt", s); } catch { }
     }
 
-    void OpenTab(string title, string dir, string cmd, string sessionId) {
+    void OpenTab(string title, string dir, string cmd, string sessionId, string kind = null, string planId = null) {
         dir = (dir ?? "").TrimEnd('\\');
         if (!Directory.Exists(dir)) { MessageBox.Show(w, "폴더가 없어서 열 수 없습니다.\n" + dir, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (sessionId != null) {
@@ -889,9 +936,9 @@ class Launcher {
             if (ex != null) { Activate(ex); return; }
         }
         if (web == null) { LaunchExternalCmd(dir, cmd, title); return; }
-        var tab = new TermTab { Id = nextId++, Title = title ?? "Claude", Dir = dir, Cmd = cmd, SessionId = sessionId };
+        var tab = new TermTab { Id = nextId++, Title = title ?? "Claude", Dir = dir, Cmd = cmd, SessionId = sessionId, Kind = kind, PlanId = planId };
         tab.Key = Process.GetCurrentProcess().Id + "-" + tab.Id;
-        tab.UltraPending = launchUltra || UltraRemembered(sessionId);
+        tab.UltraPending = kind == null && (launchUltra || UltraRemembered(sessionId));
         tabs.Add(tab);
         Post(new { t = "create", id = tab.Id });
         Activate(tab);
@@ -919,8 +966,9 @@ class Launcher {
         if (tab == null || string.IsNullOrEmpty(tab.Dir) || lbProj.Items.Count == 0) return;
         string dir = tab.Dir.TrimEnd('\\') + "\\";
         int best = -1, len = -1;
-        for (int i = 0; i < lbProj.Items.Count; i++) {
-            var vm = lbProj.Items[i] as ProjVM; if (vm == null || vm.P == null || string.IsNullOrEmpty(vm.P.Dir)) continue;
+        for (int i = 0; i < lbProj.Items.Count; i++) { var tv = lbProj.Items[i] as ProjVM; if (tv != null && tv.P.Tab == tab) { best = i; len = int.MaxValue; break; } }
+        for (int i = 0; i < lbProj.Items.Count && len != int.MaxValue; i++) {
+            var vm = lbProj.Items[i] as ProjVM; if (vm == null || vm.P == null || vm.P.Tab != null || string.IsNullOrEmpty(vm.P.Dir)) continue;
             string pd = vm.P.Dir.TrimEnd('\\') + "\\";
             if (dir.StartsWith(pd, StringComparison.OrdinalIgnoreCase) && pd.Length > len) { best = i; len = pd.Length; }
         }
@@ -947,7 +995,110 @@ class Launcher {
         return string.IsNullOrEmpty(n) ? d : n;
     }
     // 윗줄: 세션 목록 + 열린 탭이 있는 폴더들. 아랫줄: 고른 폴더의 탭만.
+    // ---------- 왼쪽 트리의 열린 탭 줄 ----------
+    // 탭이 열린 곳: [프로젝트(최상위 바로 아래 폴더), 작업본 이름]. 최상위 밖이거나 최상위 자체면 프로젝트는 "".
+    static string[] TabPlace(TermTab t) {
+        string root = Scanner.Root.TrimEnd('\\') + "\\";
+        string d = (t.Dir ?? "").TrimEnd('\\') + "\\";
+        if (!d.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return new string[] { "", null };
+        string rel = d.Substring(root.Length).TrimEnd('\\');
+        var m = Regex.Match(rel, @"\\\.claude\\worktrees\\([^\\]+)", RegexOptions.IgnoreCase);
+        return new string[] { Scanner.TopOf(rel), m.Success ? m.Groups[1].Value : null };
+    }
+    // 폴더 줄마다 그 아래에 그곳에서 연 탭을 한 줄씩 붙인다. 작업본 탭은 작업본 줄 아래, 그 밖은 프로젝트 줄 아래, 어디에도 없으면 최상위 아래.
+    List<Proj> WithTabRows(List<Proj> rows) {
+        var res = new List<Proj>();
+        var placed = tabs.Select(t => new { t, pl = TabPlace(t) }).ToList();
+        var used = new HashSet<TermTab>();
+        foreach (var p in rows) {
+            res.Add(p);
+            IEnumerable<TermTab> ks;
+            if (p.Name == ".") ks = placed.Where(x => !rows.Any(r => r.Name != "." && r.Wt == null && r.Name.Equals(x.pl[0], StringComparison.OrdinalIgnoreCase))).Select(x => x.t);
+            else if (p.Wt != null) ks = placed.Where(x => x.pl[1] != null && p.Wt.Equals(x.pl[1], StringComparison.OrdinalIgnoreCase) && p.Top.Equals(x.pl[0], StringComparison.OrdinalIgnoreCase)).Select(x => x.t);
+            else ks = placed.Where(x => p.Depth == 0 && p.Name.Equals(x.pl[0], StringComparison.OrdinalIgnoreCase)
+                    && (x.pl[1] == null || !rows.Any(r => r.Wt != null && r.Wt.Equals(x.pl[1], StringComparison.OrdinalIgnoreCase) && p.Name.Equals(r.Top, StringComparison.OrdinalIgnoreCase)))).Select(x => x.t);
+            foreach (var t in ks.ToList()) {
+                if (!used.Add(t)) continue;
+                res.Add(new Proj { Name = p.Name + "|tab" + t.Id, Top = p.Top, Dir = t.Dir, Depth = p.Name == "." ? 0 : p.Depth + 1,
+                    Display = TabLabel(t), Tab = t, Parent = p, Last = DateTime.MinValue });
+            }
+        }
+        return res;
+    }
+    string treeSig = ""; bool treeReady;
+    string TreeSig() { return string.Join("|", tabs.Select(t => t.Id + ":" + t.Dir + ":" + t.Title + ":" + t.Exited)); }
+    string TabSub(TermTab t) {
+        string kind = t.Kind == "gemini" ? "◇ 제미나이" : "클로드";
+        string st = t.Exited ? "끝남" : !t.Started ? "준비 중" : TabBusy(t) ? "작업 중" : "쉼";
+        int n = MailCount(t);
+        return "#" + t.Id + " · " + kind + " · " + st + (n > 0 ? " · 편지 " + n + "통 대기" : "");
+    }
+    // 탭이 열리고 닫히면 트리를 다시 그리고, 그 밖에는 탭 줄의 상태 글만 고친다.
+    void RefreshTreeTabs() {
+        if (!treeReady || lbProj == null) return;
+        if (TreeSig() != treeSig) {
+            string keep = RawProjName(); var cs = CurSess();
+            int ti = keep == null ? -1 : keep.IndexOf("|tab", StringComparison.Ordinal);
+            if (ti >= 0) { int id; if (!int.TryParse(keep.Substring(ti + 4), out id) || !tabs.Any(x => x.Id == id)) keep = keep.Substring(0, ti); }
+            BindTree(keep, cs != null ? cs.Id : null);
+            if (activeTab != null) SyncProject(activeTab);
+            return;
+        }
+        var src = lbProj.ItemsSource as IEnumerable<ProjVM>;
+        if (src != null) foreach (var vm in src) if (vm.P.Tab != null) vm.Sub = TabSub((TermTab)vm.P.Tab);
+    }
+
+    // ---------- 세션 간 편지 (lmsg.js) ----------
+    // 탭 목록을 status\tabs-<pid>.json 에 남기고, mail\<탭 키>\ 에 쌓인 편지를 그 탭이 쉴 때 넣어 준다.
+    static string MailDir(TermTab t) { return System.IO.Path.Combine(BaseDir, "mail", t.Key ?? "x"); }
+    static int MailCount(TermTab t) { try { var d = MailDir(t); return Directory.Exists(d) ? Directory.GetFiles(d, "*.json").Length : 0; } catch { return 0; } }
+    string tabsText = ""; DateTime tabsAt;
+    void WriteTabsFile(bool force) {
+        var list = tabs.Where(t => t.Key != null).Select(t => { var pl = TabPlace(t); return new Dictionary<string, object> {
+            { "key", t.Key }, { "id", t.Id }, { "name", t.Title }, { "kind", t.Kind ?? "claude" }, { "dir", t.Dir },
+            { "project", pl[0] }, { "worktree", pl[1] }, { "busy", TabBusy(t) }, { "exited", t.Exited } }; }).ToList();
+        string text = json.Serialize(new Dictionary<string, object> { { "pid", Process.GetCurrentProcess().Id }, { "tabs", list } });
+        if (!force && text == tabsText && (DateTime.UtcNow - tabsAt).TotalSeconds < 30) return;
+        tabsText = text; tabsAt = DateTime.UtcNow;
+        string f = StatusPath("tabs-" + Process.GetCurrentProcess().Id + ".json");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(f));
+        File.WriteAllText(f + ".tmp", text, new UTF8Encoding(false));
+        File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
+    }
+    void DeliverMail() {
+        var now = DateTime.UtcNow;
+        foreach (var t in tabs) {
+            if (t.Key == null || !t.Started || t.Exited || t.Pty == null || t.HandoffWaiting) continue;
+            string d = MailDir(t); if (!Directory.Exists(d)) continue;
+            var files = Directory.GetFiles(d, "*.json"); if (files.Length == 0) continue;
+            // 편지를 넣은 뒤 그 탭이 받아 일을 시작할 틈, 사용자가 치던 글과 섞이지 않을 틈을 둔다.
+            if ((now - t.MailAt).TotalSeconds < 8 || (now - t.LastInput).TotalSeconds < 10) continue;
+            if (t.Kind == null && t.St == null) continue;
+            if (TabBusy(t)) continue;
+            var f = files.OrderBy(x => File.GetLastWriteTimeUtc(x)).First();
+            Dictionary<string, object> m;
+            try { m = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); } catch { continue; }
+            string done = System.IO.Path.Combine(d, "done");
+            try { Directory.CreateDirectory(done); File.Copy(f, System.IO.Path.Combine(done, System.IO.Path.GetFileName(f)), true); File.Delete(f); } catch { continue; }
+            t.MailAt = now;
+            TypeLine(t, MailLine(m));
+            status.Text = "편지 전달  ·  #" + Str(m, "fromId") + " " + Str(m, "fromName") + "  →  #" + t.Id + " " + t.Title;
+            Log("mail delivered " + Str(m, "id") + " to " + t.Key);
+        }
+    }
+    static string MailLine(Dictionary<string, object> m) {
+        string id = Str(m, "id") ?? "", text = Str(m, "text") ?? "";
+        text = Regex.Replace(text, @"[\x00-\x1f\x7f]+", " ").Trim();
+        bool cut = text.Length > 1500; if (cut) text = text.Substring(0, 1500) + "…";
+        string cmd = "node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\"";
+        string kind = Str(m, "fromKind") == "gemini" ? "제미나이" : "클로드";
+        return "[세션 메시지 " + id + " · 보낸 탭 #" + Str(m, "fromId") + " " + Str(m, "fromName") + " (" + kind + ") · " + Str(m, "hop") + "/10번째] " + text
+            + (cut ? " (전문: " + cmd + " read " + id + ")" : "")
+            + " — 답이 필요하면 " + cmd + " reply " + id + " \"답\" 으로 보냅니다.";
+    }
+
     void RenderTabs() {
+        RefreshTreeTabs();
         UpdateUltraVisual();
         tabStrip.Children.Clear();
         if (folderStrip != null) folderStrip.Children.Clear();
@@ -1068,6 +1219,8 @@ class Launcher {
         var m = Regex.Match(id ?? "", @"claude-([a-z]+)-(\d+)-(\d+)");
         if (m.Success) return char.ToUpper(m.Groups[1].Value[0]) + m.Groups[1].Value.Substring(1) + " " + m.Groups[2].Value + "." + m.Groups[3].Value;
         var f = Family(id); if (f != null) { var row = MODELS.FirstOrDefault(x => x[0] == f); if (row != null) return row[1]; }
+        var g = Regex.Match(id ?? "", @"^gemini-([\d.]+)-([a-z]+)");
+        if (g.Success) return "Gemini " + g.Groups[1].Value + " " + char.ToUpper(g.Groups[2].Value[0]) + g.Groups[2].Value.Substring(1);
         return name ?? id ?? "?";
     }
     static Brush ModelBrush(string id) {
@@ -1075,6 +1228,7 @@ class Launcher {
             case "opus": return B("#D2A8FF"); case "sonnet": return B("#79C0FF");
             case "haiku": return B("#7EE0B0"); case "fable": return B("#FFB37A");
         }
+        if (id != null && id.IndexOf("gemini", StringComparison.OrdinalIgnoreCase) >= 0) return B("#8AB4F8");
         return (Brush)R("Ink");
     }
     static string EffortName(string lv) { var row = EFFORTS.FirstOrDefault(x => x[0] == lv); return row != null ? row[1] : lv; }
@@ -1109,6 +1263,7 @@ class Launcher {
     string launchModelOf(TermTab t) { var m = Regex.Match(t.Cmd ?? "", @"--model (\w+)"); return m.Success ? m.Groups[1].Value : null; }
 
     void ShowPicker(Button anchor, bool isModel) {
+        if (activeTab != null && activeTab.Kind != null) { status.Text = "제미나이 탭의 모델은 agy 안에서 /model 로 바꿉니다."; return; }
         // 열린 메뉴를 다시 누르면 닫는다. 메뉴 밖을 누르면 메뉴가 먼저 닫히므로, 방금 같은 메뉴가 닫혔으면 다시 열지 않는다.
         if (picker != null && picker.IsOpen) { bool same = pickerIsModel == isModel; picker.IsOpen = false; if (same) return; }
         if (pickerIsModel == isModel && (DateTime.Now - pickerClosedAt).TotalMilliseconds < 400) { pickerClosedAt = DateTime.MinValue; return; }
@@ -1167,6 +1322,7 @@ class Launcher {
         try { File.Delete(StatusPath(t.Key + "-pane.json")); } catch { }
         try { File.Delete(StatusPath(t.Key + "-ultra")); } catch { }
         try { File.Delete(StatusPath(t.Key + "-busy")); } catch { }
+        try { File.Delete(StatusPath(t.Key + "-gem-agents.json")); } catch { }
     }
     Dictionary<string, object> ReadJson(string path, ref DateTime stamp, Dictionary<string, object> old) {
         try {
@@ -1183,11 +1339,14 @@ class Launcher {
     }
     void Tick() {
         CheckHandoffs();
+        try { DeliverMail(); WriteTabsFile(false); RefreshTreeTabs(); } catch (Exception ex) { Log("mail: " + ex.Message); }
         var t = activeTab;
         if (w.WindowState == WindowState.Minimized) return;
         if (t == null || t.Key == null) { RenderPanel(); return; }
         t.St = ReadJson(StatusPath(t.Key + ".json"), ref t.StM, t.St);
         t.Pane = ReadJson(StatusPath(t.Key + "-pane.json"), ref t.PaneM, t.Pane);
+        t.GemAg = ReadJson(StatusPath(t.Key + "-gem-agents.json"), ref t.GemAgM, t.GemAg);
+        RefreshGemQuota();
         // 울트라코드로 시작을 골랐으면 Claude가 처음 응답 준비를 마친 뒤(첫 상태 정보가 온 뒤) 켠다.
         if (t.UltraPending && t.St != null && t.Pty != null && !t.Exited) { t.UltraPending = false; t.Ultra = true; t.UltraSetAt = DateTime.Now; TypeLine(t, "/effort ultracode"); RememberUltra(t); }
         // 사용자가 직접 /effort ultracode 를 쳐도 모드가 알려 준다. 버튼으로 바꾼 직후 몇 초는 모드가 따라올 때까지 기다린다.
@@ -1220,7 +1379,7 @@ class Launcher {
 
     // ---------- 플랜 칸 고양이 ----------
     Image catImg; TextBlock catText; BitmapSource[] catWork, catRest; DispatcherTimer catTimer; int catFrame, catPoll = 99, catSlow; bool catBusy, catShown;
-    bool showEnded, catMain; int catAgents; TermTab catTab; readonly Dictionary<TermTab, bool> catWas = new Dictionary<TermTab, bool>(); readonly Dictionary<TermTab, DateTime> catIdleAt = new Dictionary<TermTab, DateTime>(); Border catScene; int catHold; static readonly int[] WORK_HOLD = { 1, 1, 1, 1 };
+    bool showEnded, catMain; int catAgents; TermTab catTab; readonly Dictionary<TermTab, bool> catWas = new Dictionary<TermTab, bool>(); readonly Dictionary<TermTab, DateTime> catIdleAt = new Dictionary<TermTab, DateTime>(); readonly Dictionary<TermTab, DateTime> catWorkAt = new Dictionary<TermTab, DateTime>(); Border catScene; int catHold; static readonly int[] WORK_HOLD = { 1, 1, 1, 1 };
     void InitCat() {
         catImg = F<Image>("CatImg"); catText = F<TextBlock>("CatText"); catScene = F<Border>("CatScene");
         if (catImg == null) return;
@@ -1237,11 +1396,24 @@ class Launcher {
     }
     // 훅이 남긴 표시(Claude가 입력을 받으면 생기고, 답을 마치면 지워짐)가 있고 터미널 출력이 30초 안에 있었으면 작업 중.
     int CatAgentCount(TermTab t) {
-        if (t == null || t.Pane == null) return 0;
-        return (Get(t.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().Count(x => { var st = Str(x, "status"); return st == "running" || st == "pending"; });
+        if (t == null) return 0;
+        return AgentsOf(t).Count(x => { var st = Str(x, "status"); return st == "running" || st == "pending"; });
+    }
+    // 일을 시작한 시각: 메인 Claude가 입력을 받은 때와 지금 일하는 에이전트가 시작한 때 중 이른 쪽.
+    DateTime WorkStart(TermTab t) {
+        var st = DateTime.UtcNow;
+        try { if (File.Exists(StatusPath(t.Key + "-busy"))) { var f = File.GetLastWriteTimeUtc(StatusPath(t.Key + "-busy")); if (f.Year > 2000 && f < st) st = f; } } catch { }
+        foreach (var x in AgentsOf(t)) {
+                var s = Str(x, "status"); if (s != "running" && s != "pending") continue;
+                double? ms = Num(x, "startedAt"); if (ms == null) continue;
+                var at = DateTimeOffset.FromUnixTimeMilliseconds((long)ms.Value).UtcDateTime; if (at.Year > 2000 && at < st) st = at;
+            }
+        return st;
     }
     bool TabBusy(TermTab t) {
         if (t == null || t.Exited || t.Pty == null || t.Key == null) return false;
+        // 제미나이 탭인데 훅 소식(상태 파일)이 아직 없으면, 터미널 출력이 이어지는지로 판단한다.
+        if (t.Kind != null && t.St == null) return (DateTime.UtcNow - t.LastOut).TotalSeconds < 3;
         if ((DateTime.UtcNow - t.LastOut).TotalSeconds > 30) return false;
         try { return File.Exists(StatusPath(t.Key + "-busy")); } catch { return false; }
     }
@@ -1252,11 +1424,12 @@ class Launcher {
     }
     // 말풍선: 작업 중이면 몇 분째 캐는지, 쉬면 몇 분째 쉬는지.
     void CatSay() {
-        if (catBusy && !catMain && catAgents > 0) { catText.Text = "에이전트 " + catAgents + "명 작업 중"; return; }
         if (catBusy) {
-            DateTime st = DateTime.MinValue;
-            try { if (activeTab != null) st = File.GetLastWriteTimeUtc(StatusPath(activeTab.Key + "-busy")); } catch { }
-            catText.Text = st.Year > 2000 ? "영차! " + Took(DateTime.UtcNow - st) + "째 작업 중" : "영차! 열심히 작업 중";
+            // 메인이 답을 마치고 에이전트만 일해도 처음 일을 시작한 때부터 잰 전체 시간을 보인다.
+            DateTime st;
+            string total = activeTab != null && catWorkAt.TryGetValue(activeTab, out st) ? "총 " + Took(DateTime.UtcNow - st) + "째" : null;
+            if (!catMain && catAgents > 0) catText.Text = "에이전트 " + catAgents + "명 작업 중" + (total != null ? " · " + total : "");
+            else catText.Text = total != null ? "영차! " + total + " 작업 중" : "영차! 열심히 작업 중";
         } else {
             DateTime since;
             if (activeTab == null || !catIdleAt.TryGetValue(activeTab, out since)) since = activeTab != null && activeTab.LastOut.Year > 2000 ? activeTab.LastOut : DateTime.MinValue;
@@ -1272,11 +1445,11 @@ class Launcher {
         if (++catPoll >= 5) {
             catPoll = 0;
             // 쉬기 시작한 시각은 세션마다 따로 기억한다(보이지 않는 세션도 함께 살핀다).
-            foreach (var k in catWas.Keys.Where(k => !tabs.Contains(k)).ToList()) { catWas.Remove(k); catIdleAt.Remove(k); }
+            foreach (var k in catWas.Keys.Where(k => !tabs.Contains(k)).ToList()) { catWas.Remove(k); catIdleAt.Remove(k); catWorkAt.Remove(k); }
             foreach (var t in tabs) {
                 bool tb = TabBusy(t) || CatAgentCount(t) > 0; bool was;
                 if (catWas.TryGetValue(t, out was) && was && !tb) catIdleAt[t] = DateTime.UtcNow;
-                if (tb) catIdleAt.Remove(t);
+                if (tb) { catIdleAt.Remove(t); if (!catWorkAt.ContainsKey(t)) catWorkAt[t] = WorkStart(t); } else catWorkAt.Remove(t);
                 catWas[t] = tb;
             }
             bool mainBusy = TabBusy(activeTab);
@@ -1339,7 +1512,7 @@ class Launcher {
     void RenderPanel(bool force) {
         if (panelBody == null) return;
         var at = activeTab;
-        bool live = at != null && at.Pane != null && (Get(at.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().Any(a => Str(a, "status") == "running" || Str(a, "status") == "pending");
+        bool live = at != null && AgentsOf(at).Any(a => Str(a, "status") == "running" || Str(a, "status") == "pending");
         string sig = (at == null ? "-" : at.Key + "|" + at.StM.Ticks + "|" + at.PaneM.Ticks + "|" + at.HandoffWaiting + "" + at.Exited + (at.St != null)) + "|" + (live ? DateTime.Now.ToString("HHmmss") : DateTime.Now.ToString("HHmm")) + "|" + limitsStamp.Ticks + "|" + panel.Visibility + "|" + panelCat + "|" + PlanStamp(at);
         if (!force && sig == lastSig) return;
         lastSig = sig;
@@ -1413,7 +1586,10 @@ class Launcher {
         }
         var rl = Get(st, "rate_limits") as Dictionary<string, object>;
         bool stale = false;
-        if (rl == null || (Get(rl, "five_hour") == null && Get(rl, "seven_day") == null)) {
+        // 제미나이 탭: 한도는 agy /quota 값, 비용은 구독이라 금액이 없고, 캐시는 적중률만 보인다.
+        bool gem = t != null && t.Kind != null;
+        if (gem) rl = gemQuota;
+        if (!gem && (rl == null || (Get(rl, "five_hour") == null && Get(rl, "seven_day") == null))) {
             cachedLimits = ReadJson(System.IO.Path.Combine(Scanner.ClaudeHome, @"mods\statusline\statusline-ratelimits.json"), ref limitsStamp, cachedLimits);
             rl = cachedLimits; stale = true;
         }
@@ -1426,11 +1602,11 @@ class Launcher {
         double? p7 = r7 == null && stale ? (double?)null : Num(rl, "seven_day", "used_percentage");
         footUsage.Children.Add(Mini("5시간 한도", "5H", p5, r5 == null ? null : FromEpoch(r5.Value).ToString("HH:mm"), mc, stale));
         FootSep();
-        footUsage.Children.Add(Mini("7일 한도", "7D", p7, r7 == null ? null : FromEpoch(r7.Value).ToString(footDense > 0 ? "M/d" : "M/d HH:mm"), mc, stale));
+        footUsage.Children.Add(Mini(gem ? "주간 한도" : "7일 한도", gem ? "WK" : "7D", p7, r7 == null ? null : FromEpoch(r7.Value).ToString(footDense > 0 ? "M/d" : "M/d HH:mm"), mc, stale));
         if (t == null) return;
         double? cost = Num(st, "cost", "total_cost_usd");
         FootSep();
-        footUsage.Children.Add(Pair("비용", cost == null ? "—" : "$" + cost.Value.ToString("0.00"), (Brush)R("Ink"), null, null));
+        footUsage.Children.Add(Pair("비용", gem ? "구독" : cost == null ? "—" : "$" + cost.Value.ToString("0.00"), (Brush)R("Ink"), null, null));
         var pc = Get(st, "prompt_cache");
         // 게이지는 캐시가 식기까지 남은 시간이다(시간이 지나면 줄고, 새 요청이 캐시를 쓰면 다시 찬다). 적중률은 덧붙인 글로만 보인다.
         double? leftPct = null; string val = "—", sub = null;
@@ -1439,16 +1615,17 @@ class Launcher {
             bool warm = Get(pc, "warm") is bool && (bool)Get(pc, "warm");
             string ttl = Str(pc, "ttl");
             double ttlMin = ttl == "1h" ? 60 : ttl == "5m" ? 5 : 60;
-            if (warm && exp != null) {
+            if (gem) { leftPct = null; val = hit != null ? Math.Round(hit.Value * 100) + "%" : "—"; }
+            else if (warm && exp != null) {
                 double left = Math.Max(0, (exp.Value * 1000 - now) / 60000);
                 leftPct = Math.Min(100, left * 100 / ttlMin);
                 val = left >= 1 ? Math.Floor(left) + "분" : "1분 안";
             } else { leftPct = 0; val = "식음"; }
-            if (hit != null) sub = "적중 " + Math.Round(hit.Value * 100) + "%";
+            if (hit != null && !gem) sub = "적중 " + Math.Round(hit.Value * 100) + "%";
             if (miss != null && miss.Value > 0 && footDense == 0) sub += " · 다시 읽음 " + miss.Value + "번";
         }
         FootSep();
-        footUsage.Children.Add(Mini("프롬프트 캐시", "캐시", leftPct, sub, B("#7EE0B0"), false, true, val));
+        footUsage.Children.Add(Mini(gem ? "캐시 적중" : "프롬프트 캐시", "캐시", leftPct, sub, B("#7EE0B0"), false, true, val));
     }
 
     // ---------- 오른쪽: 에이전트 ----------
@@ -1460,7 +1637,7 @@ class Launcher {
         if (t == null) { panelBody.Children.Add(T("세션을 열면 보입니다", 12, (Brush)R("Faint"))); return; }
         var pane = t.Pane;
         Brush mc = ModelBrush(Str(t.St, "model", "id") ?? Str(pane, "model") ?? launchModelOf(t));
-        var agents = (Get(pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().ToList();
+        var agents = AgentsOf(t).ToList();
         var ACTIVE = new[] { "running", "pending" }; var FIN = new[] { "completed", "failed", "killed" };
         int fin = agents.Count(a => FIN.Contains(Str(a, "status"))), act = agents.Count(a => ACTIVE.Contains(Str(a, "status")));
         Section("에이전트", agents.Count == 0 ? null : "작동 " + act + " · 마침 " + fin + "/" + agents.Count, true);
@@ -1563,6 +1740,7 @@ class Launcher {
         try { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(UltraFile)); File.WriteAllLines(UltraFile, ultraMem); } catch { }
     }
     void ScanUltra(TermTab t) {
+        if (t.Kind != null) return;
         string tp = Str(t.St, "transcript_path");
         if (string.IsNullOrEmpty(tp)) return;
         try {
@@ -1611,10 +1789,10 @@ class Launcher {
             Timeline.SetDesiredFrameRate(spin, 30);
             rot.BeginAnimation(RotateTransform.AngleProperty, spin);
             rot2.BeginAnimation(RotateTransform.AngleProperty, spin);
-            var pulse = new DoubleAnimation(0.08, 0.2, TimeSpan.FromSeconds(5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
+            var pulse = new DoubleAnimation(0.2, 0.4, TimeSpan.FromSeconds(5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
             Timeline.SetDesiredFrameRate(pulse, 30);
             ultraGlow.BeginAnimation(UIElement.OpacityProperty, pulse);
-            ultraEdge.Opacity = 0.42;
+            ultraEdge.Opacity = 0.85;
         } else {
             ultraGlow.BeginAnimation(UIElement.OpacityProperty, null);
             ultraGlow.BorderBrush = null; ultraEdge.BorderBrush = null;
@@ -1786,6 +1964,7 @@ class Launcher {
     void UpdateCompactChip() { if (txtCompact != null) txtCompact.Text = "압축 " + (compactWindow / 1000) + "k"; }
     public void OpenCompact() { ShowCompact(); }
     void ShowCompact() {
+        if (activeTab != null && activeTab.Kind != null) { status.Text = "압축 설정은 클로드 세션에서만 씁니다."; return; }
         if (compactPop != null && compactPop.IsOpen) { compactPop.IsOpen = false; return; }
         if ((DateTime.Now - compactClosedAt).TotalMilliseconds < 400) return;
         var sel = new List<string>(compactItems); int win = compactWindow;
@@ -1857,7 +2036,7 @@ class Launcher {
     // ---------- 팀 구성 ----------
     void RenderTeam(TermTab t) {
         if (t == null) { panelBody.Children.Add(T("세션을 열면 보입니다", 12, (Brush)R("Faint"))); return; }
-        var agents = (Get(t.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>().ToList();
+        var agents = AgentsOf(t).ToList();
         Section("팀 구성", agents.Count == 0 ? null : "에이전트 " + agents.Count + "명", true);
         if (agents.Count == 0) { panelBody.Children.Add(T(t.Pane == null ? "세션이 시작되면 보입니다" : "띄운 에이전트가 없습니다", 12, (Brush)R("Faint"))); return; }
         // 파티: 모든 에이전트를 도트 고양이로 한 줄에 세운다. 털은 모델 색, 목걸이는 추론 수준.
@@ -1927,16 +2106,147 @@ class Launcher {
         return card;
     }
     void ShowSkills(Button anchor, string who, List<string> skills) {
-        var cm = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, VerticalOffset = 4 };
+        // 에이전트 카드는 1초마다 새로 그려져 버튼이 화면에서 빠진다. 버튼에 붙여 두면 메뉴가 창 왼쪽 위로 튀므로, 누른 순간의 화면 위치에 고정해 띄운다.
+        var cm = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint };
+        try {
+            var pt = anchor.PointToScreen(new Point(0, anchor.ActualHeight + 4));
+            var src = PresentationSource.FromVisual(anchor);
+            if (src != null && src.CompositionTarget != null) pt = src.CompositionTarget.TransformFromDevice.Transform(pt);
+            cm.HorizontalOffset = pt.X; cm.VerticalOffset = pt.Y;
+        } catch { cm.PlacementTarget = anchor; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; }
         cm.Items.Add(new MenuItem { Header = who + " · 쓴 스킬 " + skills.Count + "개", IsEnabled = false, Tag = "\xE8A5" });
         cm.Items.Add(new Separator { Background = B("#22FFFFFF"), Margin = new Thickness(6, 4, 6, 4), Height = 1 });
         foreach (var s in skills) cm.Items.Add(new MenuItem { Header = s, Tag = "\xE945", StaysOpenOnClick = true });
         cm.IsOpen = true;
     }
 
+    // ---------- 제미나이(agy) 세션 ----------
+    // 제미나이 탭은 agy를 내장 터미널에서 띄운다. 상태(작업 중/쉼, 컨텍스트, 캐시)는 gemini-hook.js가 클로드와 같은 꼴로 status 폴더에 쓴다.
+    // 클로드 탭 안에서 부른 agy는 같은 훅이 <탭>-gem-agents.json 에 에이전트 카드로 남긴다.
+    IEnumerable<object> AgentsOf(TermTab t) {
+        if (t == null) return new object[0];
+        IEnumerable<object> a = (Get(t.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>();
+        if (t.GemAg != null) a = a.Concat((Get(t.GemAg, "agents") as IEnumerable ?? new object[0]).Cast<object>());
+        return a;
+    }
+    static string agyPath;
+    static string FindAgy() {
+        if (agyPath != null && File.Exists(agyPath)) return agyPath;
+        try {
+            foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')) {
+                try { string dd = d.Trim(); if (dd.Length == 0) continue; var f = System.IO.Path.Combine(dd, "agy.exe"); if (File.Exists(f)) return agyPath = f; } catch { }
+            }
+            string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var link = System.IO.Path.Combine(la, @"Microsoft\WinGet\Links\agy.exe"); if (File.Exists(link)) return agyPath = link;
+            var pk = new DirectoryInfo(System.IO.Path.Combine(la, @"Microsoft\WinGet\Packages"));
+            if (pk.Exists) foreach (var d in pk.GetDirectories("Google.AntigravityCLI*")) { var f = System.IO.Path.Combine(d.FullName, "agy.exe"); if (File.Exists(f)) return agyPath = f; }
+        } catch { }
+        return null;
+    }
+    // agy 전역 훅(~/.gemini/config/hooks.json)에 런처 훅이 없으면 넣는다. 다른 훅은 그대로 두고, 파일을 읽지 못하면 건드리지 않는다.
+    static void EnsureGemHooks() {
+        try {
+            string f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".gemini\config\hooks.json");
+            string js = System.IO.Path.Combine(BaseDir, "gemini-hook.js").Replace('\\', '/');
+            if (!File.Exists(js)) return;
+            var ser = new JavaScriptSerializer();
+            Dictionary<string, object> d;
+            if (File.Exists(f)) { d = ser.DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>; if (d == null) return; }
+            else d = new Dictionary<string, object>();
+            var spec = new Dictionary<string, object>();
+            foreach (var e in new[] { "SessionStart", "PreInvocation", "PostInvocation", "Stop", "PreToolUse", "PostToolUse" }) {
+                var h = new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + js + "\" " + e } };
+                spec[e] = e.EndsWith("ToolUse") ? new object[] { new Dictionary<string, object> { { "matcher", "*" }, { "hooks", new object[] { h } } } } : new object[] { h };
+            }
+            object old; if (d.TryGetValue("claude-launcher", out old) && ser.Serialize(old) == ser.Serialize(spec)) return;
+            d["claude-launcher"] = spec;
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(f));
+            File.WriteAllText(f, ser.Serialize(d), new UTF8Encoding(false));
+        } catch { }
+    }
+    void NewGemini() { var p = CurProj(); if (p == null) return; OpenGemini(p.Dir, p.Display + " · 제미나이", null); }
+    void OpenGemini(string dir, string title, Session s) {
+        string agy = FindAgy();
+        if (agy == null) { MessageBox.Show(w, "제미나이(agy) 프로그램을 찾지 못했습니다.\nAntigravity CLI를 설치한 뒤 다시 시도해 주세요.", "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (s != null && !SafeId(s.Id)) return;
+        EnsureGemHooks();
+        string plan = s != null ? (s.PlanId != null && SafeId(s.PlanId) ? s.PlanId : s.Id) : "gemini-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+        string args = s != null ? " --conversation " + s.Id : " -i '" + GemIntro(plan).Replace("'", "''") + "'";
+        OpenTab(title, dir, "powershell.exe -NoLogo -NoExit -Command & '" + agy.Replace("'", "''") + "'" + args, s != null ? "gem-" + s.Id : null, "gemini", plan);
+    }
+    // 새 제미나이 탭의 첫 지시: 플랜 칸이 읽는 파일 위치와 형식을 알려 준다(훅으로는 지시문을 넣을 수 없었다).
+    static string GemIntro(string plan) {
+        string pf = System.IO.Path.Combine(BaseDir, "plans", plan + ".md");
+        return "[런처 안내] 이 세션은 Claude 런처에서 열렸습니다. 일이 두 단계 이상이면 시작 전에 플랜 파일 " + pf + " 을 만들고, 단계가 끝나거나 바뀔 때마다 고칩니다. "
+            + "형식: 첫 줄은 '요구: <한 줄 요약>', 그 아래 세부 요구는 '  - <내용>' 줄, 그다음 단계는 '1. [완료] <단계>', '2. [진행] <단계> — <지금 하는 일>', '3. [대기] <단계>'. "
+            + "다른 런처 탭(클로드·제미나이)과 이야기해야 하면 node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\" 명령(list, send <#번호> \"내용\", reply <편지id> \"내용\", check)을 씁니다. 보낸 뒤 차례를 끝내면 답이 [세션 메시지 …]로 들어옵니다. "
+            + "보고와 답은 한국어로 씁니다. 이 안내에는 '준비됐습니다' 라고만 답하세요.";
+    }
+    // 훅이 남긴 제미나이 대화 목록(cache\gemini-sessions.json)을 세션 목록에 넣는다.
+    static List<Session> LoadGemSessions() {
+        var res = new List<Session>();
+        try {
+            string f = System.IO.Path.Combine(BaseDir, "cache", "gemini-sessions.json"); if (!File.Exists(f)) return res;
+            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>; if (d == null) return res;
+            foreach (var v in d.Values) {
+                string id = Str(v, "id"), cwd = Str(v, "cwd"); double? tm = Num(v, "time");
+                if (id == null || cwd == null) continue;
+                string one = Regex.Replace(Str(v, "first") ?? "", @"\s+", " ").Trim();
+                if (one.StartsWith("[런처 안내]")) one = "";
+                var s = new Session { Id = id, Cwd = cwd.TrimEnd('\\'), Kind = "gemini", PlanId = Str(v, "plan"), First = one.Length > 0 ? one : null,
+                    Title = "◇ 제미나이 · " + (one.Length == 0 ? "새 대화" : one.Length > 60 ? one.Substring(0, 60) + "…" : one),
+                    Time = tm != null ? DateTimeOffset.FromUnixTimeMilliseconds((long)tm.Value).LocalDateTime : DateTime.MinValue };
+                Scanner.Annotate(s);
+                if (s.Rel != null) res.Add(s);
+            }
+        } catch { }
+        return res;
+    }
+    // 제미나이 5시간·주간 한도: "agy -p /quota --output-format json"은 토큰을 쓰지 않고 바로 답한다. 제미나이 탭이 있을 때만 3분마다 읽는다.
+    Dictionary<string, object> gemQuota; DateTime gemQuotaAt; bool gemQuotaBusy;
+    void RefreshGemQuota() {
+        if (gemQuotaBusy || !tabs.Any(x => x.Kind != null && !x.Exited)) return;
+        if ((DateTime.Now - gemQuotaAt).TotalMinutes < 3) return;
+        string agy = FindAgy(); if (agy == null) return;
+        gemQuotaBusy = true; gemQuotaAt = DateTime.Now;
+        ThreadPool.QueueUserWorkItem(delegate {
+            Dictionary<string, object> res = null;
+            try {
+                var psi = new ProcessStartInfo(agy, "-p /quota --output-format json") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = BaseDir };
+                foreach (var k in new[] { "CLAUDE_LAUNCHER_TAB", "CLAUDE_LAUNCHER_KIND", "CLAUDE_LAUNCHER_PLAN" }) psi.EnvironmentVariables.Remove(k);
+                using (var p = Process.Start(psi)) {
+                    var err = p.StandardError.ReadToEndAsync();
+                    string o = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(30000)) try { p.Kill(); } catch { }
+                    res = ParseGemQuota(o);
+                }
+            } catch { }
+            w.Dispatcher.BeginInvoke((Action)delegate { if (res != null) gemQuota = res; gemQuotaBusy = false; });
+        });
+    }
+    static Dictionary<string, object> ParseGemQuota(string o) {
+        int i = o.IndexOf('{'), j = o.LastIndexOf('}'); if (i < 0 || j <= i) return null;
+        var d = new JavaScriptSerializer().DeserializeObject(o.Substring(i, j - i + 1)) as Dictionary<string, object>;
+        var groups = Get(d, "command", "data", "groups") as IEnumerable; if (groups == null) return null;
+        var res = new Dictionary<string, object>();
+        foreach (var g in groups.Cast<object>()) {
+            if ((Str(g, "name") ?? "").IndexOf("Gemini", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            foreach (var b in (Get(g, "buckets") as IEnumerable ?? new object[0]).Cast<object>()) {
+                double? rem = Num(b, "remaining_fraction"); if (rem == null) continue;
+                var e = new Dictionary<string, object> { { "used_percentage", Math.Round((1 - rem.Value) * 100, 1) } };
+                DateTime rt; string reset = Str(b, "reset_time");
+                if (reset != null && DateTime.TryParse(reset, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out rt))
+                    e["resets_at"] = (rt - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+                string win = Str(b, "window");
+                if (win == "5h") res["five_hour"] = e; else if (win == "weekly") res["seven_day"] = e;
+            }
+        }
+        return res.Count > 0 ? res : null;
+    }
+
     // ---------- 플랜 ----------
     string PlanPath(TermTab t) {
-        string sid = t == null ? null : (Str(t.St, "session_id") ?? Str(t.Pane, "session"));
+        string sid = t == null ? null : (t.PlanId ?? Str(t.St, "session_id") ?? Str(t.Pane, "session"));
         return sid == null ? null : System.IO.Path.Combine(BaseDir, "plans", Regex.Replace(sid, @"[^\w-]", "") + ".md");
     }
     long PlanStamp(TermTab t) {
@@ -2042,6 +2352,7 @@ class Launcher {
         var t = activeTab;
         if (t == null) { launchUltra = !launchUltra; UpdateChips(); return; }
         if (t.Pty == null || t.Exited) return;
+        if (t.Kind != null) { status.Text = "Ultracode는 클로드 세션에서만 씁니다."; return; }
         if (t.UltraPending) { t.UltraPending = false; UpdateChips(); return; }
         t.Ultra = !t.Ultra; t.UltraSetAt = DateTime.Now;
         TypeLine(t, t.Ultra ? "/effort ultracode" : "/effort ultracode off");
@@ -2075,7 +2386,7 @@ class Launcher {
     }
     void UpdateHandoffButton(TermTab t) {
         string tp = t == null ? null : Str(t.St, "transcript_path");
-        bool ready = t != null && t.Pty != null && !t.Exited && !string.IsNullOrEmpty(tp);
+        bool ready = t != null && t.Kind == null && t.Pty != null && !t.Exited && !string.IsNullOrEmpty(tp);
         btnHandoff.IsEnabled = ready && !t.HandoffWaiting;
         txtHandoff.Text = t != null && t.HandoffWaiting ? "인계 기록을 쓰는 중…" : "새 세션에서 이어 진행하기";
         string note = null;
@@ -2335,7 +2646,7 @@ class Launcher {
                 new { id = "a3", description = "터미널 한글 폭 조사", type = "general-purpose", status = "completed", model = "claude-opus-5-5", effort = "high", tokens = 92000, size = 1000000, @out = 12000, startedAt = now - 600000, endedAt = now - 300000, doing = "" } } }));
     }
 
-    void OpenSelected() { var s = CurSess(); if (s != null) OpenTab(s.Title, s.Cwd, PsCmd(InnerArgs(s.Id, null)), s.Id); }
+    void OpenSelected() { var s = CurSess(); if (s != null && s.Kind != null) { OpenGemini(s.Cwd, s.Title, s); return; } if (s != null) OpenTab(s.Title, s.Cwd, PsCmd(InnerArgs(s.Id, null)), s.Id); }
     void NewSession() { var p = CurProj(); if (p == null) return; string id = Guid.NewGuid().ToString(); OpenTab(p.Display + " · 새 세션", p.Dir, PsCmd(InnerArgs(null, id)), id); }
     public void DemoNewProj() { ShowNewProj(true); newName.Text = "잘못된/이름"; CreateProject(); }
     public void Demo() {
@@ -2414,7 +2725,7 @@ static class App {
             var o = new Dictionary<string, object> {
                 { "statusLine", new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\"" }, { "refreshInterval", 2 } } },
                 { "permissions", new Dictionary<string, object> { { "allow", new[] { "Edit(" + perm + "/plans/**)" } } } },
-                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } } } }
+                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
             };
             string path = System.IO.Path.Combine(Launcher.BaseDir, "launcher-settings.json");
             string text = new JavaScriptSerializer().Serialize(o);

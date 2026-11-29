@@ -28,3 +28,8 @@ build/make_icon.py
 /홍보/
 # 내 컴퓨터에서만 쓰는 에이전트 고양이 그림
 agent-cat.local.json
+
+# 세션 간 편지함, 진단 기록
+mail/
+keydiag.txt
+AppData/
