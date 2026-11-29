@@ -15,18 +15,21 @@ function tabs() {
     for (const f of fs.readdirSync(STATUS)) {
       if (!/^tabs-\d+\.json$/.test(f)) continue;
       const p = path.join(STATUS, f);
-      if (Date.now() - fs.statSync(p).mtimeMs > 120000) continue; // 꺼진 런처의 목록은 버린다
-      try { const d = JSON.parse(fs.readFileSync(p, "utf8")); res = res.concat(d.tabs || []); } catch {}
+      const pid = Number(f.match(/\d+/)[0]);
+      let alive = true; try { process.kill(pid, 0); } catch (e) { alive = e.code === "EPERM"; }
+      if (!alive || Date.now() - fs.statSync(p).mtimeMs > 120000) continue; // 꺼진 런처의 목록은 버린다
+      try { const d = JSON.parse(fs.readFileSync(p, "utf8")); res = res.concat((d.tabs || []).map((t) => Object.assign(t, { pid }))); } catch {}
     }
   } catch {}
   return res;
 }
 function find(to) {
-  const all = tabs().filter((t) => !t.exited);
+  // #번호는 이 탭과 같은 런처 안에서 찾는다. 다른 런처의 탭은 키(예: 1234-2)로 적는다.
+  const all = tabs().filter((t) => !t.exited && (t.key === String(to) || t.key.split("-")[0] === me.split("-")[0]));
   const q = String(to || "").replace(/^#/, "");
   let hit = all.filter((t) => t.key === q || String(t.id) === q);
   if (!hit.length) hit = all.filter((t) => (t.name || "").toLowerCase().includes(q.toLowerCase()));
-  if (hit.length > 1) fail("받는 탭이 여럿입니다. #번호로 정확히 적어 주세요: " + hit.map((t) => "#" + t.id + " " + t.name).join(", "));
+  if (hit.length > 1) fail("받는 탭이 여럿입니다. 탭 번호로 정확히 적어 주세요: " + hit.map((t) => "#" + t.id + " " + t.name).join(", "));
   if (!hit.length) fail("받는 탭을 찾지 못했습니다: " + to + "  (목록: " + CMD + " list)");
   return hit[0];
 }
@@ -65,10 +68,10 @@ function send(target, text, thread, hop, replyTo) {
 
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "list") {
-  const all = tabs();
+  const all = tabs(), mine = me.split("-")[0];
   if (!all.length) out("열린 런처 탭이 없습니다.");
   for (const t of all)
-    out("#" + t.id + "  " + (t.kind === "gemini" ? "제미나이" : "클로드") + "  " + (t.exited ? "끝남" : t.busy ? "작업 중" : "쉼") +
+    out((t.key.split("-")[0] === mine ? "#" + t.id : "(다른 런처 " + t.key + ")") + "  " + (t.kind === "gemini" ? "제미나이" : "클로드") + "  " + (t.exited ? "끝남" : t.busy ? "작업 중" : "쉼") +
       "  " + t.name + "  [" + (t.project || "최상위") + (t.worktree ? " / 작업본 " + t.worktree : "") + "]" + (t.key === me ? "  ← 이 탭" : ""));
 } else if (cmd === "send") {
   const target = find(args[0]);
@@ -95,9 +98,9 @@ if (cmd === "list") {
     out(m.id + "  " + new Date(m.at).toLocaleTimeString("ko-KR") + "  #" + m.fromId + " " + m.fromName + (m._wait ? "  (전달 대기)" : "") + "\n  " + m.text.slice(0, 200).replace(/\s+/g, " "));
 } else if (cmd === "intro") {
   if (!me) process.exit(0);
-  out("[런처 세션 대화] 이 탭은 Claude 런처의 다른 탭(클로드·제미나이)과 편지를 주고받을 수 있다. 사용자가 다른 세션과 이야기하라고 하거나 다른 세션의 도움이 필요할 때만 쓴다.");
-  out("목록: " + CMD + " list   보내기: " + CMD + " send <#번호> \"내용\"   답하기: " + CMD + " reply <편지id> \"내용\"   받은 편지: " + CMD + " check");
+  out("[런처 세션 대화] 이 탭은 Claude 런처의 다른 탭(클로드·제미나이)과 편지를 주고받을 수 있다. 먼저 보내는 것은 사용자가 시켰거나 다른 세션의 도움이 필요할 때만 한다. 다른 탭에서 '[세션 메시지 …]' 편지가 오면 사용자에게 묻지 말고 바로 reply로 답한다.");
+  out("목록: " + CMD + " list   보내기: " + CMD + " send <탭번호> \"내용\"   답하기: " + CMD + " reply <편지id> \"내용\"   받은 편지: " + CMD + " check");
   out("보낸 뒤에는 차례를 끝내면 답이 '[세션 메시지 …]' 로 들어온다. 한 대화에 최대 " + HOP_MAX + "번 오간다.");
 } else {
-  out("쓰는 법: " + CMD + " list | send <#번호> \"내용\" | reply <편지id> \"내용\" | read <편지id> | check");
+  out("쓰는 법: " + CMD + " list | send <탭번호> \"내용\" | reply <편지id> \"내용\" | read <편지id> | check");
 }

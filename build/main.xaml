@@ -102,7 +102,15 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <StackPanel Margin="{Binding Indent}">
+                  <StackPanel Margin="{Binding Indent}" Visibility="{Binding TabVis}" Orientation="Horizontal" Height="28">
+                    <Ellipse Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="2,0,9,0"/>
+                    <Border CornerRadius="6" Padding="6,1,6,2" Background="#1CFFFFFF" VerticalAlignment="Center" Margin="0,0,8,0">
+                      <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{Binding BadgeBrush}"/>
+                    </Border>
+                    <TextBlock Text="{Binding Display}" FontSize="13" MaxWidth="120" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                  </StackPanel>
+                  <StackPanel Margin="{Binding Indent}" Visibility="{Binding FolderVis}">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Tag="chev" Text="{Binding Chev}" Visibility="{Binding ChevVis}" FontFamily="{DynamicResource Icons}" FontSize="9" Width="18" Height="18" TextAlignment="Center" Padding="0,4,0,0" Foreground="{DynamicResource Dim}" Background="Transparent" Cursor="Hand" VerticalAlignment="Center" Margin="-4,0,2,0"/>
                       <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Icons}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,1,9,0"/>

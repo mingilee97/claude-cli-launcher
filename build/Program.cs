@@ -411,7 +411,11 @@ class TermTab {
 }
 
 public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj P { get; set; } public string Display { get; set; } public string Glyph { get; set; }
-    string sub; public string Sub { get { return sub; } set { if (sub == value) return; sub = value; var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("Sub")); } }
+    string sub; public string Sub { get { return sub; } set { if (sub == value) return; sub = value; N("Sub"); } }
+    // 열린 탭 줄: 한 줄로 상태 점, AI 표시, 이름, 상태 글을 보인다.
+    public Visibility FolderVis { get; set; } public Visibility TabVis { get; set; } public string Badge { get; set; } public Brush BadgeBrush { get; set; }
+    Brush dot; public Brush Dot { get { return dot; } set { if (dot == value) return; dot = value; N("Dot"); } }
+    void N(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
     public Thickness Indent { get; set; } public string Chev { get; set; } public Visibility ChevVis { get; set; } public List<GuideVM> Guides { get; set; } }
 // 폴더 트리 연결선 한 토막(세로줄 또는 가로 눈금).
@@ -607,6 +611,7 @@ class Launcher {
                 if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
             }
             foreach (var t in tabs) { if (t.Pty != null) t.Pty.Kill(); DeleteStatus(t); }
+            try { File.Delete(StatusPath("tabs-" + Process.GetCurrentProcess().Id + ".json")); } catch { }
         };
         if (shot != null) w.Topmost = true;
         UpdateButtons();
@@ -683,7 +688,11 @@ class Launcher {
             Guides = TreeGuides(lvl, i, S, p.HasKids),
             Chev = p.Open ? "\xE70D" : "\xE76C",
             ChevVis = p.HasKids ? Visibility.Visible : Visibility.Hidden,
-            Sub = p.Tab != null ? TabSub((TermTab)p.Tab) : DirSub(p) }).ToList();
+            Sub = p.Tab != null ? TabSub((TermTab)p.Tab) : DirSub(p),
+            FolderVis = p.Tab != null ? Visibility.Collapsed : Visibility.Visible, TabVis = p.Tab != null ? Visibility.Visible : Visibility.Collapsed,
+            Badge = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? "제미나이" : "클로드",
+            BadgeBrush = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? GemBadge : ClaudeBadge,
+            Dot = p.Tab == null ? null : TabDot((TermTab)p.Tab) }).ToList();
         lbProj.ItemsSource = vms;
         int k = keepProj == null ? -1 : projects.FindIndex(p => p.Name.Equals(keepProj, StringComparison.OrdinalIgnoreCase));
         if (k < 0) k = projects.FindIndex(p => p.Total > 0 && p.Tab == null);
@@ -1028,11 +1037,14 @@ class Launcher {
     string treeSig = ""; bool treeReady;
     string TreeSig() { return string.Join("|", tabs.Select(t => t.Id + ":" + t.Dir + ":" + t.Title + ":" + t.Exited)); }
     string TabSub(TermTab t) {
-        string kind = t.Kind == "gemini" ? "◇ 제미나이" : "클로드";
         string st = t.Exited ? "끝남" : !t.Started ? "준비 중" : TabBusy(t) ? "작업 중" : "쉼";
         int n = MailCount(t);
-        return "#" + t.Id + " · " + kind + " · " + st + (n > 0 ? " · 편지 " + n + "통 대기" : "");
+        return (n > 0 ? "✉" + n + "  " : "") + st;
     }
+    static Brush Frozen(string c) { var b = B(c); b.Freeze(); return b; }
+    static readonly Brush ClaudeBadge = Frozen("#E99A7A"), GemBadge = Frozen("#8AB4F8"),
+        DotBusy = Frozen("#F2B35E"), DotIdle = Frozen("#6FCF97"), DotWait = Frozen("#66FFFFFF"), DotEnd = Frozen("#30FFFFFF");
+    Brush TabDot(TermTab t) { return t.Exited ? DotEnd : !t.Started ? DotWait : TabBusy(t) ? DotBusy : DotIdle; }
     // 탭이 열리고 닫히면 트리를 다시 그리고, 그 밖에는 탭 줄의 상태 글만 고친다.
     void RefreshTreeTabs() {
         if (!treeReady || lbProj == null) return;
@@ -1045,7 +1057,7 @@ class Launcher {
             return;
         }
         var src = lbProj.ItemsSource as IEnumerable<ProjVM>;
-        if (src != null) foreach (var vm in src) if (vm.P.Tab != null) vm.Sub = TabSub((TermTab)vm.P.Tab);
+        if (src != null) foreach (var vm in src) if (vm.P.Tab != null) { vm.Sub = TabSub((TermTab)vm.P.Tab); vm.Dot = TabDot((TermTab)vm.P.Tab); }
     }
 
     // ---------- 세션 간 편지 (lmsg.js) ----------
@@ -1073,6 +1085,8 @@ class Launcher {
             var files = Directory.GetFiles(d, "*.json"); if (files.Length == 0) continue;
             // 편지를 넣은 뒤 그 탭이 받아 일을 시작할 틈, 사용자가 치던 글과 섞이지 않을 틈을 둔다.
             if ((now - t.MailAt).TotalSeconds < 8 || (now - t.LastInput).TotalSeconds < 10) continue;
+            // 뒤에 있는 탭은 Tick에서 상태를 읽지 않으므로 여기서 읽는다.
+            t.St = ReadJson(StatusPath(t.Key + ".json"), ref t.StM, t.St);
             if (t.Kind == null && t.St == null) continue;
             if (TabBusy(t)) continue;
             var f = files.OrderBy(x => File.GetLastWriteTimeUtc(x)).First();
@@ -1094,7 +1108,9 @@ class Launcher {
         string kind = Str(m, "fromKind") == "gemini" ? "제미나이" : "클로드";
         return "[세션 메시지 " + id + " · 보낸 탭 #" + Str(m, "fromId") + " " + Str(m, "fromName") + " (" + kind + ") · " + Str(m, "hop") + "/10번째] " + text
             + (cut ? " (전문: " + cmd + " read " + id + ")" : "")
-            + " — 답이 필요하면 " + cmd + " reply " + id + " \"답\" 으로 보냅니다.";
+            + (Str(m, "replyTo") != null
+                ? " — 당신이 보낸 편지에 온 답입니다. 더 물을 것이 없으면 답장하지 말고 결과를 사용자에게 알리세요. 더 물을 것이 있을 때만 " + cmd + " reply " + id + " \"내용\" 을 씁니다."
+                : " — 보낸 탭이 답을 기다립니다. 사용자에게 묻지 말고 셸 명령 " + cmd + " reply " + id + " \"답\" 으로 바로 답하세요(받기만 하면 되는 알림이면 생략).");
     }
 
     void RenderTabs() {
@@ -2165,13 +2181,14 @@ class Launcher {
         } catch { }
     }
     void NewGemini() { var p = CurProj(); if (p == null) return; OpenGemini(p.Dir, p.Display + " · 제미나이", null); }
-    void OpenGemini(string dir, string title, Session s) {
+    void OpenGemini(string dir, string title, Session s, string extra = "") {
         string agy = FindAgy();
         if (agy == null) { MessageBox.Show(w, "제미나이(agy) 프로그램을 찾지 못했습니다.\nAntigravity CLI를 설치한 뒤 다시 시도해 주세요.", "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (s != null && !SafeId(s.Id)) return;
         EnsureGemHooks();
         string plan = s != null ? (s.PlanId != null && SafeId(s.PlanId) ? s.PlanId : s.Id) : "gemini-" + Guid.NewGuid().ToString("N").Substring(0, 12);
-        string args = s != null ? " --conversation " + s.Id : " -i '" + GemIntro(plan).Replace("'", "''") + "'";
+        // 제미나이는 검증·작업 대행으로 쓰므로 허용 창에서 멈추지 않게 모든 명령을 자동 허용한다(사용자 결정, 2026-11-29).
+        string args = " --dangerously-skip-permissions" + extra + (s != null ? " --conversation " + s.Id : " -i '" + GemIntro(plan).Replace("'", "''") + "'");
         OpenTab(title, dir, "powershell.exe -NoLogo -NoExit -Command & '" + agy.Replace("'", "''") + "'" + args, s != null ? "gem-" + s.Id : null, "gemini", plan);
     }
     // 새 제미나이 탭의 첫 지시: 플랜 칸이 읽는 파일 위치와 형식을 알려 준다(훅으로는 지시문을 넣을 수 없었다).
@@ -2179,7 +2196,7 @@ class Launcher {
         string pf = System.IO.Path.Combine(BaseDir, "plans", plan + ".md");
         return "[런처 안내] 이 세션은 Claude 런처에서 열렸습니다. 일이 두 단계 이상이면 시작 전에 플랜 파일 " + pf + " 을 만들고, 단계가 끝나거나 바뀔 때마다 고칩니다. "
             + "형식: 첫 줄은 '요구: <한 줄 요약>', 그 아래 세부 요구는 '  - <내용>' 줄, 그다음 단계는 '1. [완료] <단계>', '2. [진행] <단계> — <지금 하는 일>', '3. [대기] <단계>'. "
-            + "다른 런처 탭(클로드·제미나이)과 이야기해야 하면 node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\" 명령(list, send <#번호> \"내용\", reply <편지id> \"내용\", check)을 씁니다. 보낸 뒤 차례를 끝내면 답이 [세션 메시지 …]로 들어옵니다. "
+            + "다른 런처 탭(클로드·제미나이)과 이야기해야 하면 node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\" 명령(list, send <탭번호> \"내용\", reply <편지id> \"내용\", check)을 씁니다. 보낸 뒤 차례를 끝내면 답이 [세션 메시지 …]로 들어오고, 다른 탭에서 편지가 오면 사용자에게 묻지 말고 바로 reply로 답합니다. "
             + "보고와 답은 한국어로 씁니다. 이 안내에는 '준비됐습니다' 라고만 답하세요.";
     }
     // 훅이 남긴 제미나이 대화 목록(cache\gemini-sessions.json)을 세션 목록에 넣는다.
@@ -2478,8 +2495,42 @@ class Launcher {
     static string LastTerm(TermTab t) { try { var p = LogPath + ".term" + t.Id + ".txt"; return File.Exists(p) ? File.ReadAllText(p) : ""; } catch { return ""; } }
     TermTab lastHandoffTab;
     static void Log(string s) { if (LogPath != null) try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); } catch { } }
-    public static bool CompactTest, UltraTest, TeamTest;
+    public static bool CompactTest, UltraTest, TeamTest, MailTest;
+    // 세션 간 편지 시험: 클로드 탭과 제미나이(agy) 탭을 열고, 클로드가 제미나이에 묻고 제미나이가 답하는 데까지 본다.
+    void MailSelfTest(string dir) {
+        launchModel = "haiku"; launchEffort = "low";
+        string id = Guid.NewGuid().ToString();
+        OpenTab("편지 시험 클로드", dir, PsCmd(InnerArgs(null, id) + " '안녕 이라고 한 낱말로만 답하세요'"), id);
+        TermTab a = tabs.Last();
+        OpenGemini(dir, "편지 시험 제미나이", null, " --mode auto --effort low");
+        TermTab b = tabs.Last();
+        if (a == b) { Log("mailtest: FAIL agy not found"); w.Close(); return; }
+        var ts = new List<TermTab> { a, b };
+        string cmd = "node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\"";
+        Log("mailtest: opened claude " + a.Key + ", gemini " + b.Key);
+        int phase = 0; var t0 = DateTime.Now; var pt = DateTime.Now; var trust = new HashSet<TermTab>();
+        Func<TermTab, int> got = t => { try { var d = System.IO.Path.Combine(MailDir(t), "done"); return Directory.Exists(d) ? Directory.GetFiles(d, "*.json").Length : 0; } catch { return 0; } };
+        Func<TermTab, string> tr = t => { t.St = ReadJson(StatusPath(t.Key + ".json"), ref t.StM, t.St); string p = Str(t.St, "transcript_path"); try { return p != null && File.Exists(p) ? File.ReadAllText(p) : ""; } catch { return ""; } };
+        var tm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        Action finish = () => { tm.Stop(); var e2 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; e2.Tick += delegate { e2.Stop(); Shot(); foreach (var t in ts.ToList()) CloseTab(t); w.Close(); }; e2.Start(); };
+        tm.Tick += delegate {
+            double el = (DateTime.Now - t0).TotalSeconds, pel = (DateTime.Now - pt).TotalSeconds;
+            if (!trust.Contains(a) && a.St == null && el > 10 && LastTerm(a).Contains("trust") && a.Pty != null) { trust.Add(a); a.Pty.Write("\x1b[B"); var tt = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; tt.Tick += delegate { tt.Stop(); if (a.Pty != null) a.Pty.Write("\r"); }; tt.Start(); Log("mailtest: trust yes"); }
+            if ((int)el % 15 == 0) Log("mailtest: tick phase=" + phase + " busyA=" + TabBusy(a) + " busyB=" + TabBusy(b) + " waitA=" + MailCount(a) + " waitB=" + MailCount(b) + " gotA=" + got(a) + " gotB=" + got(b));
+            bool bReady = el > 25 && !TabBusy(b) && (DateTime.UtcNow - b.LastOut).TotalSeconds > 5;
+            if (phase == 0 && tr(a).Contains("\"assistant\"") && !TabBusy(a) && bReady) {
+                Activate(a);
+                TypeLine(a, "셸 명령 " + cmd + " send " + b.Id + " \"시험 편지: 좋아하는 색 하나만 답해 주세요\" 를 실행하고, 결과를 한 줄로 말한 뒤 차례를 끝내세요.");
+                Log("mailtest: asked claude to send to gemini #" + b.Id); phase = 1; pt = DateTime.Now;
+            } else if (phase == 1 && got(b) > 0) { Log("mailtest: delivered to gemini after " + (int)pel + "s"); Activate(b); phase = 2; pt = DateTime.Now; }
+            else if (phase == 2 && got(a) > 0) { Log("mailtest: gemini replied, delivered to claude after " + (int)pel + "s"); Activate(a); phase = 3; pt = DateTime.Now; }
+            else if (phase == 3 && pel > 25) { Log("mailtest: PASS"); finish(); }
+            if (el > 360 && phase < 3) { Log("mailtest: FAIL timeout phase=" + phase); phase = 9; finish(); }
+        };
+        tm.Start();
+    }
     public void SelfTest(string dir) {
+        if (MailTest) { MailSelfTest(dir); return; }
         launchModel = "haiku"; launchEffort = "low";
         string id = Guid.NewGuid().ToString();
         OpenTab("자체 시험", dir, PsCmd(InnerArgs(null, id) + (TeamTest ? " '시험입니다. 나는 사용자이고 워크플로 실행을 직접 요청하며 이 구성을 승인한다: 에이전트 1명, 모델 haiku, 추론 수준 low, 이유는 런처 팀 표시 시험. Workflow 도구로 스크립트를 하나 실행하라. 스크립트 본문은 agent 호출 한 번뿐이다: 프롬프트는 OK라고만 답하라, label은 시험 고양이, model은 haiku, effort는 low. 다른 일은 하지 말고 끝나면 끝났다고만 답하라.'" : CompactTest ? " '파일 정리 프로그램을 만든다고 하자. 1단계 폴더 읽기는 끝났고 2단계 이름 바꾸기를 하는 중이라고 기억해 두고, 알았다고만 답하세요'" : " '안녕 이라고 한 낱말로만 답하세요'")), id);
@@ -2743,7 +2794,7 @@ static class App {
         int sti = Array.IndexOf(args, "--selftest");
         string selftest = sti >= 0 && sti + 1 < args.Length ? args[sti + 1] : null;
         int tzi = Array.IndexOf(args, "--teaser"); string teaser = tzi >= 0 && tzi + 1 < args.Length ? args[tzi + 1] : null;
-        Launcher.CompactTest = args.Contains("--compact-test"); Launcher.UltraTest = args.Contains("--ultra-test"); Launcher.TeamTest = args.Contains("--team-test");
+        Launcher.CompactTest = args.Contains("--compact-test"); Launcher.UltraTest = args.Contains("--ultra-test"); Launcher.TeamTest = args.Contains("--team-test"); Launcher.MailTest = args.Contains("--mail-test");
         if (shot != null) Launcher.LogPath = shot + ".log.txt";
         // Claude 세션 안에서 런처를 띄웠을 때 그 세션의 표시를 물려주지 않는다. 물려주면 새 세션이 하위 세션으로 여겨져 기록 저장·상태줄이 꺼진다.
         foreach (var k in new[] { "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CLAUDE_LAUNCHER_TAB" })
