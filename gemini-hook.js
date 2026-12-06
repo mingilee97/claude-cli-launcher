@@ -90,6 +90,7 @@ function agentEvent(st, key, ev, inp, conv) {
   const d = readJson(f, { agents: [] }); const list = Array.isArray(d.agents) ? d.agents : [];
   let a = list.find(x => x.id === conv);
   if (!a) { a = { id: conv, type: 'gemini', status: 'running', startedAt: Date.now(), endedAt: null, description: (inp.lastUserInput || '제미나이').replace(/\s+/g, ' ').slice(0, 80), doing: '' }; list.push(a); }
+  a.at = Date.now(); // 마지막 소식 시각: 런처가 소식이 끊긴 카드를 끝난 것으로 본다.
   a.model = inp.modelName || a.model; a.effort = effortOf(a.model);
   if (ev === 'PreToolUse' && inp.toolCall) { const tc = inp.toolCall; a.doing = (tc.args && tc.args.toolSummary) || tc.name || ''; }
   if (ev === 'PreInvocation' && a.status !== 'running') { a.status = 'running'; a.endedAt = null; }

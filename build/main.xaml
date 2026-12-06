@@ -91,34 +91,75 @@
               </Border>
             </Grid>
             <ListBox x:Name="LbProj" Padding="0,0,0,8">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  <Setter Property="Padding" Value="12,8,12,8"/>
+                  <Setter Property="Margin" Value="8,1"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Background="Transparent">
+                          <Border x:Name="bg" CornerRadius="10" Background="Transparent"/>
+                          <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9" Background="{DynamicResource AccentBrush}" Opacity="0"/>
+                          <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="#0FFFFFFF"/></Trigger>
+                          <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="bg" Property="Background" Value="#1CFFFFFF"/>
+                            <Setter TargetName="bar" Property="Opacity" Value="1"/>
+                          </Trigger>
+                          <DataTrigger Binding="{Binding TabVis}" Value="Visible">
+                            <Setter TargetName="bg" Property="Opacity" Value="0"/>
+                          </DataTrigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding TabVis}" Value="Visible">
+                      <Setter Property="Padding" Value="0"/>
+                      <Setter Property="Margin" Value="8,0"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Grid>
-                  <ItemsControl ItemsSource="{Binding Guides}" Margin="0,-14,0,-14" IsHitTestVisible="False">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><Grid/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Border Background="#40FFFFFF" HorizontalAlignment="Left" Margin="{Binding M}" Width="{Binding W}" Height="{Binding H}" VerticalAlignment="{Binding VA}"/>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <StackPanel Margin="{Binding Indent}" Visibility="{Binding TabVis}" Orientation="Horizontal" Height="28">
-                    <Ellipse Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="2,0,9,0"/>
-                    <Border CornerRadius="6" Padding="6,1,6,2" Background="#1CFFFFFF" VerticalAlignment="Center" Margin="0,0,8,0">
-                      <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{Binding BadgeBrush}"/>
+                  <!-- 열린 세션 줄: 프로젝트 줄 아래에 검은 칸으로 묶인다 -->
+                  <Border Margin="{Binding Indent}" Visibility="{Binding TabVis}" Background="#060608" CornerRadius="{Binding TabCorner}" Padding="{Binding TabPad}">
+                    <Border x:Name="tabIn" CornerRadius="7" Padding="9,0,9,0" Height="30">
+                      <DockPanel>
+                        <Ellipse Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Border CornerRadius="5" Padding="6,0,6,1" Background="#17FFFFFF" VerticalAlignment="Center" Margin="0,0,8,0">
+                          <TextBlock Text="{Binding Badge}" FontSize="10.5" Foreground="{Binding BadgeBrush}"/>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      </DockPanel>
                     </Border>
-                    <TextBlock Text="{Binding Display}" FontSize="13" MaxWidth="120" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                  </StackPanel>
-                  <StackPanel Margin="{Binding Indent}" Visibility="{Binding FolderVis}">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Tag="chev" Text="{Binding Chev}" Visibility="{Binding ChevVis}" FontFamily="{DynamicResource Icons}" FontSize="9" Width="18" Height="18" TextAlignment="Center" Padding="0,4,0,0" Foreground="{DynamicResource Dim}" Background="Transparent" Cursor="Hand" VerticalAlignment="Center" Margin="-4,0,2,0"/>
-                      <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Icons}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,1,9,0"/>
-                      <TextBlock Text="{Binding Display}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{DynamicResource Faint}" Margin="38,3,0,0" TextTrimming="CharacterEllipsis"/>
-                  </StackPanel>
+                  </Border>
+                  <!-- 폴더 줄: 한 줄에 이름, 세션 수, 마지막 시각 -->
+                  <Grid Margin="{Binding Indent}" Visibility="{Binding FolderVis}" Height="20">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Tag="chev" Text="{Binding Chev}" Visibility="{Binding ChevVis}" FontFamily="{DynamicResource Icons}" FontSize="8" Width="14" Height="18" TextAlignment="Center" Padding="0,5,0,0" Foreground="{DynamicResource Faint}" Background="Transparent" Cursor="Hand" VerticalAlignment="Center" Margin="-6,0,2,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Glyph}" FontFamily="{DynamicResource Icons}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,1,10,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Display}" FontSize="{Binding NameSize}" Foreground="{Binding NameBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <Border Grid.Column="3" CornerRadius="8" Padding="7,0,7,1" Background="#14FFFFFF" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding CountVis}">
+                      <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource Faint}"/>
+                    </Border>
+                    <TextBlock Grid.Column="4" Text="{Binding TimeText}" FontSize="11" Foreground="{DynamicResource Faint}" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
                   </Grid>
+                  </Grid>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                      <Setter TargetName="tabIn" Property="Background" Value="#24FFFFFF"/>
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>

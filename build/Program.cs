@@ -232,10 +232,10 @@ static class Scanner {
     public static List<Proj> Tree(List<Session> all, ICollection<string> open) {
         var tops = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var k in DiskKids("")) tops.Add(k);
-        foreach (var s in all) { string t = TopOf(s.Rel); if (t.Length > 0) tops.Add(t); }
+        // 세션 기록에만 남은 폴더(이름을 바꾸었거나 지운 옛 폴더)는 트리에 넣지 않는다. 디스크에 있는 폴더만 보인다.
         var res = new List<Proj>();
         var rootOwn = all.Where(x => x.Rel != null && x.Rel.Length == 0 && x.Wt == null).ToList();
-        res.Add(new Proj { Name = ".", Dir = Root, Depth = 0, Display = "Claude 폴더 (최상위)", Count = rootOwn.Count, Total = all.Count,
+        res.Add(new Proj { Name = ".", Dir = Root, Depth = 0, Display = "Claude 폴더", Count = rootOwn.Count, Total = all.Count,
             Last = all.Count > 0 ? all.Max(x => x.Time) : DateTime.MinValue });
         var list = tops.Select(n => {
             var sub = all.Where(x => Under(x.Rel, n)).ToList();
@@ -417,7 +417,8 @@ public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj
     Brush dot; public Brush Dot { get { return dot; } set { if (dot == value) return; dot = value; N("Dot"); } }
     void N(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
-    public Thickness Indent { get; set; } public string Chev { get; set; } public Visibility ChevVis { get; set; } public List<GuideVM> Guides { get; set; } }
+    public string CountText { get; set; } public string TimeText { get; set; } public Visibility CountVis { get; set; } public double NameSize { get; set; } public Brush NameBrush { get; set; }
+    public CornerRadius TabCorner { get; set; } public Thickness TabPad { get; set; }    public Thickness Indent { get; set; } public string Chev { get; set; } public Visibility ChevVis { get; set; } public List<GuideVM> Guides { get; set; } }
 // 폴더 트리 연결선 한 토막(세로줄 또는 가로 눈금).
 public class GuideVM { public Thickness M { get; set; } public double W { get; set; } public double H { get; set; } public VerticalAlignment VA { get; set; } }
 public class SessVM { public Session S { get; set; } public string Title { get; set; } public string When { get; set; } public string Sub { get; set; } public string Worktree { get; set; } public Visibility WtVis { get; set; }
@@ -680,12 +681,16 @@ class Launcher {
         projects = WithTabRows(Scanner.Tree(all, openNow));
         treeSig = TreeSig(); treeReady = true;
         // 단계: 최상위 Claude 폴더가 0, 그 안의 폴더가 1, 그 아래가 2…. 단계마다 들여 쓰고 연결선을 긋는다.
-        const double S = 28;
+        const double S = 18;
         var lvl = projects.Select(p => p.Name == "." ? 0 : p.Depth + 1).ToList();
         var vms = projects.Select((p, i) => new ProjVM { P = p, Display = p.Display,
             Glyph = p.Tab != null ? "\xE756" : p.Name == "." ? "\xE80F" : p.Wt != null ? "\xE71B" : (p.Open ? "\xE838" : "\xE8B7"),
-            Indent = new Thickness(lvl[i] * S, 0, 0, 0),
-            Guides = TreeGuides(lvl, i, S, p.HasKids),
+            Indent = p.Tab != null ? new Thickness(22 + (lvl[i] - 1) * S, 0, 0, 0) : new Thickness(lvl[i] * S, 0, 0, 0),
+            Guides = null,
+            CountText = p.Name == "." ? p.Total + "개" : p.Total.ToString(), CountVis = p.Tab == null && p.Total > 0 ? Visibility.Visible : Visibility.Collapsed,
+            TimeText = p.Tab != null ? "" : ShortWhen(p.Last),
+            NameSize = p.Name == "." ? 13 : 14, NameBrush = p.Name == "." ? (Brush)lbProj.FindResource("Dim") : (Brush)lbProj.FindResource("Ink"),
+            TabCorner = TabCornerOf(i), TabPad = TabPadOf(i),
             Chev = p.Open ? "\xE70D" : "\xE76C",
             ChevVis = p.HasKids ? Visibility.Visible : Visibility.Hidden,
             Sub = p.Tab != null ? TabSub((TermTab)p.Tab) : DirSub(p),
@@ -713,6 +718,18 @@ class Launcher {
             g.Add(new GuideVM { M = new Thickness(x, 24, 0, 0), W = hasKids ? 8 : 18, H = 1, VA = VerticalAlignment.Top });
         }
         return g;
+    }
+    // 열린 세션 줄 묶음: 첫 줄은 위 모서리, 끝 줄은 아래 모서리를 둥글게 하고 안쪽 여백을 준다.
+    bool IsTabRow(int i) { return i >= 0 && i < projects.Count && projects[i].Tab != null; }
+    CornerRadius TabCornerOf(int i) { double t = IsTabRow(i - 1) ? 0 : 10, b = IsTabRow(i + 1) ? 0 : 10; return new CornerRadius(t, t, b, b); }
+    Thickness TabPadOf(int i) { return new Thickness(4, IsTabRow(i - 1) ? 0 : 4, 4, IsTabRow(i + 1) ? 0 : 4); }
+    static string ShortWhen(DateTime t) {
+        if (t == DateTime.MinValue) return "";
+        var today = DateTime.Today;
+        if (t.Date == today) return t.ToString("HH:mm");
+        if (t.Date == today.AddDays(-1)) return "어제";
+        if (t.Year == today.Year) return t.ToString("M/d");
+        return t.ToString("yy/M/d");
     }
     static string DirSub(Proj p) {
         if (p.Total == 0) return "세션 없음";
@@ -2142,8 +2159,19 @@ class Launcher {
     IEnumerable<object> AgentsOf(TermTab t) {
         if (t == null) return new object[0];
         IEnumerable<object> a = (Get(t.Pane, "agents") as IEnumerable ?? new object[0]).Cast<object>();
-        if (t.GemAg != null) a = a.Concat((Get(t.GemAg, "agents") as IEnumerable ?? new object[0]).Cast<object>());
+        if (t.GemAg != null) a = a.Concat((Get(t.GemAg, "agents") as IEnumerable ?? new object[0]).Cast<object>().Select(StaleGem));
         return a;
+    }
+    // agy가 Stop 훅 없이 죽으면(시간 초과로 끊김, 창 닫힘) 카드가 '작동 중'에 머문다. 20분 넘게 소식이 없으면 끊긴 것으로 보인다.
+    static object StaleGem(object o) {
+        var d = o as Dictionary<string, object>;
+        if (d == null || !"running".Equals(Get(d, "status"))) return o;
+        object v = Get(d, "at") ?? Get(d, "startedAt"); double ms;
+        if (v == null || !double.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ms)) return o;
+        var last = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(ms);
+        if (DateTime.UtcNow - last < TimeSpan.FromMinutes(20)) return o;
+        var c = new Dictionary<string, object>(d); c["status"] = "failed"; c["endedAt"] = v; c["doing"] = "";
+        return c;
     }
     static string agyPath;
     static string FindAgy() {
