@@ -134,11 +134,11 @@
                   <Border Margin="{Binding Indent}" Visibility="{Binding TabVis}" Background="#060608" CornerRadius="{Binding TabCorner}" Padding="{Binding TabPad}">
                     <Border x:Name="tabIn" CornerRadius="7" Padding="9,0,9,0" Height="30">
                       <DockPanel>
-                        <Ellipse Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Ellipse x:Name="tabDot" Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Border CornerRadius="5" Padding="6,0,6,1" Background="#17FFFFFF" VerticalAlignment="Center" Margin="0,0,8,0">
                           <TextBlock Text="{Binding Badge}" FontSize="10.5" Foreground="{Binding BadgeBrush}"/>
                         </Border>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock x:Name="tabSt" DockPanel.Dock="Right" Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                       </DockPanel>
                     </Border>
@@ -148,14 +148,27 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock Tag="chev" Text="{Binding Chev}" Visibility="{Binding ChevVis}" FontFamily="{DynamicResource Icons}" FontSize="8" Width="14" Height="18" TextAlignment="Center" Padding="0,5,0,0" Foreground="{DynamicResource Faint}" Background="Transparent" Cursor="Hand" VerticalAlignment="Center" Margin="-6,0,2,0"/>
                     <TextBlock Grid.Column="1" Text="{Binding Glyph}" FontFamily="{DynamicResource Icons}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,1,10,0"/>
-                    <TextBlock Grid.Column="2" Text="{Binding Display}" FontSize="{Binding NameSize}" Foreground="{Binding NameBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Margin="0,0,14,0" Text="{Binding Display}" FontSize="{Binding NameSize}" Foreground="{Binding NameBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <Border Grid.Column="3" CornerRadius="8" Padding="7,0,7,1" Background="#14FFFFFF" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding CountVis}">
                       <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource Faint}"/>
                     </Border>
+                    <Ellipse x:Name="dirBusy" Grid.Column="2" Width="7" Height="7" Fill="#F2B35E" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"/>
                     <TextBlock Grid.Column="4" Text="{Binding TimeText}" FontSize="11" Foreground="{DynamicResource Faint}" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
                   </Grid>
                   </Grid>
                   <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Busy}" Value="True">
+                      <Setter TargetName="tabIn" Property="Background" Value="#2EF2B35E"/>
+                      <Setter TargetName="tabSt" Property="Foreground" Value="#F2B35E"/>
+                      <Setter TargetName="dirBusy" Property="Visibility" Value="Visible"/>
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="pulse"><Storyboard>
+                          <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+                          <DoubleAnimation Storyboard.TargetName="dirBusy" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+                        </Storyboard></BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="pulse"/></DataTrigger.ExitActions>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                       <Setter TargetName="tabIn" Property="Background" Value="#24FFFFFF"/>
                     </DataTrigger>

@@ -414,6 +414,7 @@ public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj
     string sub; public string Sub { get { return sub; } set { if (sub == value) return; sub = value; N("Sub"); } }
     // 열린 탭 줄: 한 줄로 상태 점, AI 표시, 이름, 상태 글을 보인다.
     public Visibility FolderVis { get; set; } public Visibility TabVis { get; set; } public string Badge { get; set; } public Brush BadgeBrush { get; set; }
+    bool busy; public bool Busy { get { return busy; } set { if (busy == value) return; busy = value; N("Busy"); } }
     Brush dot; public Brush Dot { get { return dot; } set { if (dot == value) return; dot = value; N("Dot"); } }
     void N(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
@@ -697,7 +698,7 @@ class Launcher {
             FolderVis = p.Tab != null ? Visibility.Collapsed : Visibility.Visible, TabVis = p.Tab != null ? Visibility.Visible : Visibility.Collapsed,
             Badge = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? "제미나이" : "클로드",
             BadgeBrush = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? GemBadge : ClaudeBadge,
-            Dot = p.Tab == null ? null : TabDot((TermTab)p.Tab) }).ToList();
+            Dot = p.Tab == null ? null : TabDot((TermTab)p.Tab), Busy = RowBusy(p) }).ToList();
         lbProj.ItemsSource = vms;
         int k = keepProj == null ? -1 : projects.FindIndex(p => p.Name.Equals(keepProj, StringComparison.OrdinalIgnoreCase));
         if (k < 0) k = projects.FindIndex(p => p.Total > 0 && p.Tab == null);
@@ -720,6 +721,11 @@ class Launcher {
         return g;
     }
     // 열린 세션 줄 묶음: 첫 줄은 위 모서리, 끝 줄은 아래 모서리를 둥글게 하고 안쪽 여백을 준다.
+    // 작업 중 표시: 세션 줄은 그 탭이, 폴더 줄은 그 아래 열린 탭 중 하나라도 작업 중이면 켠다.
+    bool RowBusy(Proj p) {
+        if (p.Tab != null) { var t = (TermTab)p.Tab; return !t.Exited && t.Started && TabBusy(t); }
+        return projects != null && projects.Any(x => x.Tab != null && x.Parent == p && RowBusy(x));
+    }
     bool IsTabRow(int i) { return i >= 0 && i < projects.Count && projects[i].Tab != null; }
     CornerRadius TabCornerOf(int i) { double t = IsTabRow(i - 1) ? 0 : 10, b = IsTabRow(i + 1) ? 0 : 10; return new CornerRadius(t, t, b, b); }
     Thickness TabPadOf(int i) { return new Thickness(4, IsTabRow(i - 1) ? 0 : 4, 4, IsTabRow(i + 1) ? 0 : 4); }
@@ -1074,7 +1080,7 @@ class Launcher {
             return;
         }
         var src = lbProj.ItemsSource as IEnumerable<ProjVM>;
-        if (src != null) foreach (var vm in src) if (vm.P.Tab != null) { vm.Sub = TabSub((TermTab)vm.P.Tab); vm.Dot = TabDot((TermTab)vm.P.Tab); }
+        if (src != null) foreach (var vm in src) { vm.Busy = RowBusy(vm.P); if (vm.P.Tab != null) { vm.Sub = TabSub((TermTab)vm.P.Tab); vm.Dot = TabDot((TermTab)vm.P.Tab); } }
     }
 
     // ---------- 세션 간 편지 (lmsg.js) ----------
