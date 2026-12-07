@@ -396,7 +396,19 @@ static class CatArt {
     public static BitmapSource Background(bool busy) { return busy ? (bgB ?? (bgB = Img(BgBusy))) : (bgR ?? (bgR = Img(BgRest))); }
 }
 
+// 세션 상태 아이콘(이미지 모델로 그린 것): 0 작업 중, 1 답 기다림, 2 쉼, 3 끝남.
+static class StateArt {
+    static readonly string[] Src = { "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" };
+    static readonly BitmapSource[] cache = new BitmapSource[4];
+    public static BitmapSource Get(int st) {
+        if (st < 0 || st > 3) st = 2;
+        if (cache[st] == null) { var bi = new BitmapImage(); bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.StreamSource = new MemoryStream(Convert.FromBase64String(Src[st])); bi.EndInit(); bi.Freeze(); cache[st] = bi; }
+        return cache[st];
+    }
+}
 class TermTab {
+    // 상태: 일하다 멈췄는데 아직 그 탭을 안 봤으면 '답 기다림'.
+    public bool WasBusy, Unseen, FakeBusy;
     public int Id; public string Title, Dir, Cmd, SessionId;
     // Kind: null이면 클로드 탭, "gemini"면 agy 탭. GemAg: 이 탭의 클로드가 부른 agy(제미나이) 에이전트 카드.
     public string Kind, PlanId; public Dictionary<string, object> GemAg; public DateTime GemAgM;
@@ -415,6 +427,8 @@ public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj
     // 열린 탭 줄: 한 줄로 상태 점, AI 표시, 이름, 상태 글을 보인다.
     public Visibility FolderVis { get; set; } public Visibility TabVis { get; set; } public string Badge { get; set; } public Brush BadgeBrush { get; set; }
     bool busy; public bool Busy { get { return busy; } set { if (busy == value) return; busy = value; N("Busy"); } }
+    int state = 2; public int State { get { return state; } set { if (state == value) return; state = value; N("State"); N("Icon"); } }
+    public ImageSource Icon { get { return StateArt.Get(state); } }
     Brush dot; public Brush Dot { get { return dot; } set { if (dot == value) return; dot = value; N("Dot"); } }
     void N(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
@@ -698,7 +712,7 @@ class Launcher {
             FolderVis = p.Tab != null ? Visibility.Collapsed : Visibility.Visible, TabVis = p.Tab != null ? Visibility.Visible : Visibility.Collapsed,
             Badge = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? "제미나이" : "클로드",
             BadgeBrush = p.Tab == null ? null : ((TermTab)p.Tab).Kind == "gemini" ? GemBadge : ClaudeBadge,
-            Dot = p.Tab == null ? null : TabDot((TermTab)p.Tab), Busy = RowBusy(p) }).ToList();
+            Dot = p.Tab == null ? null : TabDot((TermTab)p.Tab), State = p.Tab == null ? 2 : TabState((TermTab)p.Tab), Busy = RowBusy(p) }).ToList();
         lbProj.ItemsSource = vms;
         int k = keepProj == null ? -1 : projects.FindIndex(p => p.Name.Equals(keepProj, StringComparison.OrdinalIgnoreCase));
         if (k < 0) k = projects.FindIndex(p => p.Total > 0 && p.Tab == null);
@@ -978,7 +992,7 @@ class Launcher {
     }
 
     void Activate(TermTab tab) {
-        activeTab = tab;
+        activeTab = tab; if (tab != null) tab.Unseen = false;
         if (tab != null) { tabFolder = FolderOf(tab); lastInFolder[tabFolder] = tab; }
         bool term = tab != null;
         listPane.Visibility = term ? Visibility.Collapsed : Visibility.Visible;
@@ -1060,13 +1074,26 @@ class Launcher {
     string treeSig = ""; bool treeReady;
     string TreeSig() { return string.Join("|", tabs.Select(t => t.Id + ":" + t.Dir + ":" + t.Title + ":" + t.Exited)); }
     string TabSub(TermTab t) {
-        string st = t.Exited ? "끝남" : !t.Started ? "준비 중" : TabBusy(t) ? "작업 중" : "쉼";
+        int s0 = TabState(t);
+        string st = !t.Started && !t.Exited ? "준비 중" : s0 == 0 ? "작업 중" : s0 == 1 ? "답 기다림" : s0 == 3 ? "끝남" : "쉼";
         int n = MailCount(t);
         return (n > 0 ? "✉" + n + "  " : "") + st;
     }
     static Brush Frozen(string c) { var b = B(c); b.Freeze(); return b; }
     static readonly Brush ClaudeBadge = Frozen("#E99A7A"), GemBadge = Frozen("#8AB4F8"),
         DotBusy = Frozen("#F2B35E"), DotIdle = Frozen("#6FCF97"), DotWait = Frozen("#66FFFFFF"), DotEnd = Frozen("#30FFFFFF");
+    int TabState(TermTab t) { return t.Exited ? 3 : TabBusy(t) ? 0 : t.Unseen ? 1 : 2; }
+    // 상태가 바뀌었는지 보고, 바뀌면 위쪽 탭과 '작업 중' 묶음을 다시 그린다.
+    string stateSig = "";
+    void UpdateStates() {
+        foreach (var t in tabs) {
+            bool b = TabBusy(t);
+            if (b) { t.WasBusy = true; t.Unseen = false; }
+            else if (t.WasBusy) { t.WasBusy = false; if (t != activeTab) t.Unseen = true; }
+        }
+        string sig = string.Join(",", tabs.Select(t => t.Id + ":" + TabState(t)));
+        if (sig != stateSig) { stateSig = sig; RenderTabs(); }
+    }
     Brush TabDot(TermTab t) { return t.Exited ? DotEnd : !t.Started ? DotWait : TabBusy(t) ? DotBusy : DotIdle; }
     // 탭이 열리고 닫히면 트리를 다시 그리고, 그 밖에는 탭 줄의 상태 글만 고친다.
     void RefreshTreeTabs() {
@@ -1080,7 +1107,7 @@ class Launcher {
             return;
         }
         var src = lbProj.ItemsSource as IEnumerable<ProjVM>;
-        if (src != null) foreach (var vm in src) { vm.Busy = RowBusy(vm.P); if (vm.P.Tab != null) { vm.Sub = TabSub((TermTab)vm.P.Tab); vm.Dot = TabDot((TermTab)vm.P.Tab); } }
+        if (src != null) foreach (var vm in src) { vm.Busy = RowBusy(vm.P); if (vm.P.Tab != null) { vm.Sub = TabSub((TermTab)vm.P.Tab); vm.Dot = TabDot((TermTab)vm.P.Tab); vm.State = TabState((TermTab)vm.P.Tab); } }
     }
 
     // ---------- 세션 간 편지 (lmsg.js) ----------
@@ -1138,6 +1165,7 @@ class Launcher {
 
     void RenderTabs() {
         RefreshTreeTabs();
+        RenderRunBox();
         UpdateUltraVisual();
         tabStrip.Children.Clear();
         if (folderStrip != null) folderStrip.Children.Clear();
@@ -1149,6 +1177,38 @@ class Launcher {
         folderStrip.Children.Add(MakeTab(null));
         foreach (var g in folders) folderStrip.Children.Add(MakeFolder(g.Key, g.ToList()));
         foreach (var t in tabs.Where(x => FolderOf(x).Equals(tabFolder, StringComparison.OrdinalIgnoreCase))) tabStrip.Children.Add(MakeTab(t));
+    }
+    // 왼쪽 맨 위 '작업 중' 묶음: 작업 중·답 기다림 세션만 모아 보인다.
+    void RenderRunBox() {
+        var box = w.FindName("RunBox") as StackPanel; var head = w.FindName("RunHead") as TextBlock;
+        if (box == null || head == null) return;
+        var list = tabs.Where(t => TabState(t) <= 1).OrderBy(t => TabState(t)).ToList();
+        int nb = list.Count(t => TabState(t) == 0), nw = list.Count - nb, ni = tabs.Count(t => TabState(t) == 2);
+        box.Children.Clear();
+        if (tabs.Count == 0) { head.Visibility = Visibility.Collapsed; box.Visibility = Visibility.Collapsed; return; }
+        head.Visibility = Visibility.Visible; box.Visibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        head.Inlines.Clear();
+        head.Inlines.Add(new Run("작업 중 " + nb) { Foreground = nb > 0 ? B("#F2B35E") : (Brush)R("Faint") });
+        if (nw > 0) head.Inlines.Add(new Run("  ·  답 기다림 " + nw) { Foreground = B("#E8C79A") });
+        head.Inlines.Add(new Run("  ·  쉼 " + ni) { Foreground = (Brush)R("Faint") });
+        foreach (var t in list) {
+            int st = TabState(t); var tt = t;
+            var row = new Grid { Height = 40, Margin = new Thickness(8, 1, 8, 1), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            var bg = new Border { CornerRadius = new CornerRadius(10), Background = t == activeTab ? B("#1CFFFFFF") : Brushes.Transparent };
+            row.Children.Add(bg);
+            row.Children.Add(new Border { Width = 2.5, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 9, 0, 9), Background = B(st == 0 ? "#F2B35E" : "#99E8C79A") });
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(13, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(StateIcon(st, 15));
+            var txt = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+            txt.Children.Add(new TextBlock { Text = TabLabel(t), FontSize = 12.5, Foreground = (Brush)R("Ink"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 190 });
+            txt.Children.Add(new TextBlock { Text = FolderOf(t) + (st == 1 ? "  ·  답 기다림" : ""), FontSize = 10.5, Foreground = (Brush)R("Faint"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 190 });
+            sp.Children.Add(txt);
+            row.Children.Add(sp);
+            row.MouseEnter += delegate { if (activeTab != tt) bg.Background = B("#0FFFFFFF"); };
+            row.MouseLeave += delegate { if (activeTab != tt) bg.Background = Brushes.Transparent; };
+            row.MouseLeftButtonUp += delegate { if (activeTab != tt) Activate(tt); };
+            box.Children.Add(row);
+        }
     }
     FrameworkElement MakeFolder(string name, List<TermTab> list) {
         bool sel = name.Equals(tabFolder, StringComparison.OrdinalIgnoreCase);
@@ -1192,8 +1252,12 @@ class Launcher {
             sp.Children.Add(new TextBlock { Text = "\xE8FD", FontFamily = (FontFamily)R("Icons"), FontSize = 13, Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(new TextBlock { Text = "세션 목록", Margin = new Thickness(8, 0, 0, 0), Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
         } else {
-            sp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = t.Exited ? B("#55FFFFFF") : (Brush)R("AccentBrush"), VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = TabLabel(t), MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(9, 0, 0, 0), Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
+            int st = TabState(t);
+            sp.Children.Add(StateIcon(st, 15));
+            var lbl = new TextBlock { Text = TabLabel(t), MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 0, 0), Foreground = fg, VerticalAlignment = VerticalAlignment.Center };
+            if (st >= 2 && !active) lbl.Opacity = st == 3 ? 0.45 : 0.7;
+            sp.Children.Add(lbl);
+            StateBorder(b, st, active);
             var x = new Button { Content = "\xE711", Style = (Style)R("IconBtn"), Width = 26, Height = 26, FontSize = 10, Margin = new Thickness(6, 0, 0, 0), ToolTip = "탭 닫기" };
             x.Click += (s, e) => { CloseTab(t); e.Handled = true; };
             sp.Children.Add(x);
@@ -1201,9 +1265,41 @@ class Launcher {
         }
         b.Child = sp;
         b.MouseLeftButtonUp += (s, e) => { if (activeTab != t) Activate(t); };
+        var bg0 = b.Background;
         b.MouseEnter += delegate { if (activeTab != t) b.Background = B("#10FFFFFF"); };
-        b.MouseLeave += delegate { if (activeTab != t) b.Background = Brushes.Transparent; };
+        b.MouseLeave += delegate { if (activeTab != t) b.Background = bg0; };
         return b;
+    }
+
+    // 상태 아이콘: 작업 중이면 돌고, 답 기다림이면 천천히 숨 쉬듯 깜빡인다.
+    static FrameworkElement StateIcon(int st, double size) {
+        var img = new Image { Source = StateArt.Get(st), Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(0.5, 0.5) };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        if (st == 0) {
+            var rt = new RotateTransform(); img.RenderTransform = rt;
+            rt.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.1)) { RepeatBehavior = RepeatBehavior.Forever });
+        } else if (st == 1) {
+            img.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+        } else if (st == 3) img.Opacity = 0.6;
+        return img;
+    }
+    // 작업 중 탭은 테두리를 빛이 한 바퀴씩 돌고, 답 기다림 탭은 주황 테두리가 은은하게 숨 쉰다.
+    void StateBorder(Border b, int st, bool active) {
+        if (st == 0) {
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0xF2, 0xB3, 0x5E), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x10, 0xF2, 0xB3, 0x5E), 0.45));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0xFF, 0xF2, 0xB3, 0x5E), 0.85));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x30, 0xF2, 0xB3, 0x5E), 1));
+            var rt = new RotateTransform(0, 0.5, 0.5); g.RelativeTransform = rt;
+            rt.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.6)) { RepeatBehavior = RepeatBehavior.Forever });
+            b.BorderBrush = g; b.BorderThickness = new Thickness(1.3);
+            if (!active) b.Background = B("#0DF2B35E");
+        } else if (st == 1) {
+            var c = new SolidColorBrush(Color.FromArgb(0xB0, 0xF2, 0xB3, 0x5E));
+            c.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(1, 0.3, TimeSpan.FromSeconds(0.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+            b.BorderBrush = c;
+        }
     }
 
     static string PsCmd(string claudeArgs) {
@@ -1378,7 +1474,7 @@ class Launcher {
     }
     void Tick() {
         CheckHandoffs();
-        try { DeliverMail(); WriteTabsFile(false); RefreshTreeTabs(); } catch (Exception ex) { Log("mail: " + ex.Message); }
+        try { DeliverMail(); WriteTabsFile(false); UpdateStates(); RefreshTreeTabs(); } catch (Exception ex) { Log("mail: " + ex.Message); }
         var t = activeTab;
         if (w.WindowState == WindowState.Minimized) return;
         if (t == null || t.Key == null) { RenderPanel(); return; }
@@ -1450,6 +1546,7 @@ class Launcher {
         return st;
     }
     bool TabBusy(TermTab t) {
+        if (t != null && t.FakeBusy) return true;
         if (t == null || t.Exited || t.Pty == null || t.Key == null) return false;
         // 제미나이 탭인데 훅 소식(상태 파일)이 아직 없으면, 터미널 출력이 이어지는지로 판단한다.
         if (t.Kind != null && t.St == null) return (DateTime.UtcNow - t.LastOut).TotalSeconds < 3;
@@ -2718,6 +2815,12 @@ class Launcher {
             { "transcript_path", DemoTranscript() },
             { "prompt_cache", new { caching_observed = true, hit_ratio = 0.97, warm = true, expires_at = nowS + 59 * 60, misses = 0 } } }));
         if (Environment.GetCommandLineArgs().Contains("--busy")) File.WriteAllText(StatusPath(t.Key + "-busy"), "1");
+        // 시험 화면: 다른 탭들도 작업 중·답 기다림 상태로 보이게 한다.
+        if (Environment.GetCommandLineArgs().Contains("--states")) {
+            int k = 0;
+            foreach (var x in tabs) { if (x == t || x.Key == null) continue; if (k % 2 == 0) x.FakeBusy = true; else x.Unseen = true; k++; }
+            t.FakeBusy = true; UpdateStates();
+        }
         Directory.CreateDirectory(System.IO.Path.Combine(BaseDir, "plans"));
         File.WriteAllText(System.IO.Path.Combine(BaseDir, "plans", "demo-session.md"), "요구: 런처 오른쪽 패널 개선\n  - 패널에 **에이전트·팀 구성·플랜** 분류 넣기\n  - **Ultracode**가 켜지면 터미널 테두리를 무지개빛으로\n  - 플랜은 `plans/세션.md`에서 읽기\n1. [완료] 모드가 팀 정보 내보내기\n2. [진행] 런처 화면 만들기 — 팀 구성 도트 캐릭터를 그리는 중\n   2.1 [완료] 분류 탭\n   2.2 [진행] 팀 구성\n   2.3 [대기] 플랜\n3. [대기] 실제 세션에서 확인\n", new UTF8Encoding(false));
         t.Ultra = true;
@@ -2810,11 +2913,25 @@ static class App {
             var o = new Dictionary<string, object> {
                 { "statusLine", new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\"" }, { "refreshInterval", 2 } } },
                 { "permissions", new Dictionary<string, object> { { "allow", new[] { "Edit(" + perm + "/plans/**)" } } } },
-                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
+                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "PreToolUse", new[] { new Dictionary<string, object> { { "matcher", "Bash|PowerShell" }, { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/agy-guard.js\"" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
             };
             string path = System.IO.Path.Combine(Launcher.BaseDir, "launcher-settings.json");
             string text = new JavaScriptSerializer().Serialize(o);
             if (!File.Exists(path) || File.ReadAllText(path, Encoding.UTF8) != text) File.WriteAllText(path, text, new UTF8Encoding(false));
+        } catch { }
+    }
+    // 플랜·에이전트 칸은 korean-hud 모드(~/.claude/mods/korean-hud)가 채운다. 설치돼 있으면 런처 안 세션에 붙인다.
+    // 사용자가 settings.json 에 따로 넣었으면 그 값이 이긴다.
+    static void AddKoreanHud() {
+        try {
+            string home = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+            if (string.IsNullOrEmpty(home)) home = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+            string hud = System.IO.Path.Combine(home, "mods", "korean-hud");
+            if (!File.Exists(System.IO.Path.Combine(hud, "hooks", "register.tsx"))) return;
+            string cur = Environment.GetEnvironmentVariable("CLAUDE_CODE_PLUGIN_DIRS") ?? "";
+            if (cur.IndexOf("korean-hud", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            string h = hud.Replace('\\', '/');
+            Environment.SetEnvironmentVariable("CLAUDE_CODE_PLUGIN_DIRS", cur.Length > 0 ? cur + ";" + h : h);
         } catch { }
     }
     static object Load(string name) {
@@ -2836,6 +2953,7 @@ static class App {
         Environment.SetEnvironmentVariable("COLORTERM", "truecolor");
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER", "1");
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_DIR", Launcher.BaseDir);
+        AddKoreanHud();
         AppDomain.CurrentDomain.UnhandledException += (s, e) => { try { File.AppendAllText(System.IO.Path.Combine(Launcher.BaseDir, "crash.txt"), DateTime.Now + " " + e.ExceptionObject + "\r\n"); } catch { } };
         if (shot == null) PendingMove.Run();
         try { Directory.CreateDirectory(Scanner.Root); } catch { }

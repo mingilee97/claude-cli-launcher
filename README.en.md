@@ -16,7 +16,7 @@ Once you've used Claude Code for a while you end up with dozens of sessions, and
 
 ![Built-in terminal](docs/screenshot-terminal.png)
 
-<sub>The "Plan" panel on the right is filled by a separate Claude Code mod that is not included here (see Notes).</sub>
+<sub>The "Plan" and "Agents" panels on the right are filled by the korean-hud mod, which the installer sets up for you (see Notes).</sub>
 
 ## Features
 
@@ -74,7 +74,10 @@ No Visual Studio or .NET SDK needed: `build.ps1` uses the `csc.exe` that comes w
 
 - Runs with normal privileges by default. Build with `.\build.ps1 -Admin` (or `install.ps1 -Admin`) if you need sessions to run elevated.
 - Runtime data (`status\`, `cache\`, `handoff\`, `plans\`, `webdata*\`) is created next to the exe and is git-ignored.
-- The "Plan" and "Team" panels are fed by a personal Claude Code mod (korean-hud) that is not part of this repo; without it they stay empty.
+- The "Plan" and "Agents" panels are fed by a Claude Code mod (korean-hud). `install.ps1` downloads it to `~/.claude/mods` (or updates it if it is already there), and the launcher attaches it to the sessions it opens. Your `settings.json` is left untouched.
+  - The mod repo (`mingilee97/claude-code-mods`) is private. If you cannot access it, the installer prints a warning and only those two panels stay empty; everything else works.
+  - The Releases zip does not include the mod. To get it, clone this repo and run `setup.cmd`.
+- Inside launcher sessions, commands that kill agy (Gemini) by name, such as `taskkill /IM agy.exe`, are blocked, because that also kills every open Gemini tab. Killing by PID still works.
 
 ## License
 

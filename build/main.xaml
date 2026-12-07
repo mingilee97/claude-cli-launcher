@@ -62,7 +62,9 @@
         <!-- 프로젝트 카드 -->
         <Border x:Name="ProjCard" Grid.Column="0" CornerRadius="18" Background="{DynamicResource GlassFill}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="프로젝트" FontSize="12" Foreground="{DynamicResource Faint}" Margin="26,18,0,8"/>
+            <TextBlock x:Name="RunHead" DockPanel.Dock="Top" FontSize="11.5" Margin="22,16,0,6" Visibility="Collapsed"/>
+            <StackPanel x:Name="RunBox" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,4"/>
+            <TextBlock DockPanel.Dock="Top" Text="프로젝트" FontSize="12" Foreground="{DynamicResource Faint}" Margin="26,14,0,8"/>
             <Grid DockPanel.Dock="Bottom" Margin="14,6,14,14">
               <Button x:Name="BtnNewProj" Style="{DynamicResource GlassBtn}" HorizontalAlignment="Stretch" ToolTip="Claude 폴더 안에 새 폴더를 만들고 바로 시작">
                 <StackPanel Orientation="Horizontal">
@@ -131,10 +133,14 @@
                 <DataTemplate>
                   <Grid>
                   <!-- 열린 세션 줄: 프로젝트 줄 아래에 검은 칸으로 묶인다 -->
-                  <Border Margin="{Binding Indent}" Visibility="{Binding TabVis}" Background="#060608" CornerRadius="{Binding TabCorner}" Padding="{Binding TabPad}">
-                    <Border x:Name="tabIn" CornerRadius="7" Padding="9,0,9,0" Height="30">
-                      <DockPanel>
-                        <Ellipse x:Name="tabDot" Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <Border Margin="{Binding Indent}" Visibility="{Binding TabVis}" Background="Transparent" CornerRadius="{Binding TabCorner}" Padding="{Binding TabPad}">
+                    <Grid>
+                    <Border x:Name="tabBar" Width="2.5" CornerRadius="2" HorizontalAlignment="Left" Margin="0,8,0,8" Background="#F2B35E" Opacity="0"/>
+                    <Border x:Name="tabIn" CornerRadius="8" Padding="11,0,9,0" Height="30">
+                      <DockPanel x:Name="tabBody">
+                        <Image x:Name="tabDot" Source="{Binding Icon}" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,9,0" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality">
+                          <Image.RenderTransform><RotateTransform/></Image.RenderTransform>
+                        </Image>
                         <Border CornerRadius="5" Padding="6,0,6,1" Background="#17FFFFFF" VerticalAlignment="Center" Margin="0,0,8,0">
                           <TextBlock Text="{Binding Badge}" FontSize="10.5" Foreground="{Binding BadgeBrush}"/>
                         </Border>
@@ -142,6 +148,7 @@
                         <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                       </DockPanel>
                     </Border>
+                    </Grid>
                   </Border>
                   <!-- 폴더 줄: 한 줄에 이름, 세션 수, 마지막 시각 -->
                   <Grid Margin="{Binding Indent}" Visibility="{Binding FolderVis}" Height="20">
@@ -158,16 +165,40 @@
                   </Grid>
                   <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Busy}" Value="True">
-                      <Setter TargetName="tabIn" Property="Background" Value="#2EF2B35E"/>
-                      <Setter TargetName="tabSt" Property="Foreground" Value="#F2B35E"/>
                       <Setter TargetName="dirBusy" Property="Visibility" Value="Visible"/>
                       <DataTrigger.EnterActions>
                         <BeginStoryboard x:Name="pulse"><Storyboard>
-                          <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
                           <DoubleAnimation Storyboard.TargetName="dirBusy" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
                         </Storyboard></BeginStoryboard>
                       </DataTrigger.EnterActions>
                       <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="pulse"/></DataTrigger.ExitActions>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="0">
+                      <Setter TargetName="tabIn" Property="Background" Value="#14F2B35E"/>
+                      <Setter TargetName="tabSt" Property="Foreground" Value="#F2B35E"/>
+                      <Setter TargetName="tabBar" Property="Opacity" Value="1"/>
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="spin"><Storyboard>
+                          <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.1" RepeatBehavior="Forever"/>
+                        </Storyboard></BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="spin"/></DataTrigger.ExitActions>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="1">
+                      <Setter TargetName="tabSt" Property="Foreground" Value="#E8C79A"/>
+                      <Setter TargetName="tabBar" Property="Opacity" Value="0.6"/>
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="breathe"><Storyboard>
+                          <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/>
+                        </Storyboard></BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="breathe"/></DataTrigger.ExitActions>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="2">
+                      <Setter TargetName="tabBody" Property="Opacity" Value="0.62"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="3">
+                      <Setter TargetName="tabBody" Property="Opacity" Value="0.4"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                       <Setter TargetName="tabIn" Property="Background" Value="#24FFFFFF"/>

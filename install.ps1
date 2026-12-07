@@ -40,6 +40,39 @@ $wv = @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wvKey", "HKCU:
 if (-not $wv) { $warn += "WebView2 런타임이 없습니다. 설치: winget install Microsoft.EdgeWebView2Runtime" }
 if (-not (Test-Cmd 'wt'))     { $warn += "(선택) Windows Terminal이 없으면 '바깥 창에서 열기'가 기본 콘솔로 열립니다." }
 
+# 1.5) 플랜·에이전트 칸을 채우는 모드(korean-hud). 런처가 실행할 때 자동으로 붙인다.
+#      Plan/Agents panels are filled by the korean-hud mod; the launcher attaches it automatically.
+$claudeHome = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+$mods = Join-Path $claudeHome 'mods'
+try {
+    if ((Test-Path (Join-Path $mods '.git')) -and (Test-Cmd 'git')) {
+        Write-Host "모드 업데이트 / updating mods: $mods"
+        git -C $mods pull --ff-only
+    } elseif ((Test-Cmd 'git') -and -not (Test-Path $mods)) {
+        Write-Host "모드 받는 중 / cloning mods: $mods"
+        git clone https://github.com/mingilee97/claude-code-mods.git $mods
+        if ($LASTEXITCODE -ne 0) { throw "git clone 실패 / failed" }
+    } elseif (Test-Cmd 'git') {
+        # mods 폴더가 이미 있으면(저장소 아님) 임시로 받아 모드 폴더만 복사한다.
+        Write-Host "모드 받는 중 / cloning mods into: $mods"
+        $t = Join-Path $env:TEMP ("claude-mods-" + [guid]::NewGuid().ToString('N'))
+        git clone --depth 1 https://github.com/mingilee97/claude-code-mods.git $t
+        if ($LASTEXITCODE -ne 0) { throw "git clone 실패 / failed" }
+        foreach ($n in 'korean-hud', 'statusline') { Copy-Item (Join-Path $t $n) $mods -Recurse -Force }
+        Remove-Item $t -Recurse -Force
+    } else {
+        Write-Host "모드 받는 중 / downloading mods: $mods"
+        $t = Join-Path $env:TEMP ("claude-mods-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force $t | Out-Null
+        Invoke-WebRequest 'https://github.com/mingilee97/claude-code-mods/archive/refs/heads/main.zip' -OutFile (Join-Path $t 'm.zip') -UseBasicParsing
+        Expand-Archive (Join-Path $t 'm.zip') $t -Force
+        $ms = Get-ChildItem $t -Directory | Select-Object -First 1
+        New-Item -ItemType Directory -Force $mods | Out-Null
+        foreach ($n in 'korean-hud', 'statusline') { Copy-Item (Join-Path $ms.FullName $n) $mods -Recurse -Force }
+        Remove-Item $t -Recurse -Force
+    }
+} catch { $warn += "모드를 받지 못했습니다(플랜·에이전트 칸이 비어 보입니다) / mods install failed: $($_.Exception.Message)" }
+
 # 2) 빌드
 & (Join-Path $here 'build.ps1') -Admin:$Admin
 

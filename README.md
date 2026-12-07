@@ -16,7 +16,7 @@ Claude Code를 오래 쓰면 세션이 수십 개로 늘어나서 "그때 그 �
 
 ![내장 터미널](docs/screenshot-terminal.png)
 
-<sub>오른쪽 '플랜' 칸은 별도 Claude Code 모드가 있을 때 채워집니다(아래 '알아 둘 점').</sub>
+<sub>오른쪽 '플랜'·'에이전트' 칸은 korean-hud 모드가 채웁니다. 설치 스크립트가 함께 설치합니다(아래 '알아 둘 점').</sub>
 
 ## 할 수 있는 일
 
@@ -84,7 +84,10 @@ cd claude-cli-launcher
 
 - 기본은 **일반 권한**으로 실행됩니다. 런처 안 세션에 관리자 권한이 필요하면 `.\install.ps1 -Admin` 또는 `.\build.ps1 -Admin`으로 빌드하세요(켤 때마다 UAC 창이 뜹니다).
 - 런처 폴더 안에 실행 자료(`status\`, `cache\`, `handoff\`, `plans\`, `webdata-admin\`)가 생깁니다. 저장소에는 올라가지 않습니다.
-- 오른쪽 '플랜'·'팀 구성' 칸은 Claude Code 모드(korean-hud)가 보내는 정보로 채워집니다. 이 모드는 이 저장소에 들어 있지 않아서, 없으면 그 칸은 비어 있습니다.
+- 오른쪽 '플랜'·'에이전트' 칸은 Claude Code 모드(korean-hud)가 보내는 정보로 채워집니다. `install.ps1`이 이 모드를 `~/.claude/mods`에 받아 두고(이미 있으면 업데이트), 런처가 자기 안에서 여는 세션에 자동으로 붙입니다. `settings.json`은 고치지 않습니다.
+  - 모드 저장소(`mingilee97/claude-code-mods`)는 비공개입니다. 받을 권한이 없으면 설치 끝에 경고가 나오고, 그 두 칸만 비어 있습니다. 나머지 기능은 그대로 됩니다.
+  - Releases의 zip만 받아 쓰면 모드가 없습니다. 모드까지 쓰려면 저장소를 받아 `setup.cmd`를 실행하세요.
+- 런처 안 세션에서는 `taskkill /IM agy.exe`처럼 이름으로 agy(제미나이)를 끄는 명령을 막습니다. 이름으로 끄면 열려 있는 제미나이 탭까지 모두 꺼지기 때문입니다. PID로 끄는 것은 됩니다.
 
 ## 다시 빌드
 
