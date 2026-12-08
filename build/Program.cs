@@ -982,6 +982,9 @@ class Launcher {
                 bool ok; string msg = RunAccounts("sync " + tab.Account, out ok);
                 if (!ok) status.Text = "계정 세팅을 맞추지 못했습니다: " + msg;
                 acctDir = AccountDir(tab.Account);
+                // 로그인 안 된 계정이면 로그인 창부터 띄운다.
+                if (!AccountLoggedIn(tab.Account) && tab.Cmd.StartsWith("powershell.exe -NoLogo -NoExit -Command claude ") && tab.Cmd.IndexOf("auth login") < 0)
+                    tab.Cmd = tab.Cmd.Replace("-Command claude ", "-Command claude auth login; claude ");
             } else { status.Text = "계정 폴더가 없어 기본 계정으로 엽니다: " + tab.Account; tab.Account = null; }
         }
         Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", acctDir ?? BaseConfigDir);
@@ -1354,7 +1357,7 @@ class Launcher {
         if (launchAccount != null && Directory.Exists(AccountDir(launchAccount))) {
             bool ok; RunAccounts("sync " + launchAccount, out ok);
             // 바깥 창(wt)은 ; 를 명령 구분자로 읽으므로 PowerShell 명령을 통째로 인코딩해 넘긴다.
-            string script = "$env:CLAUDE_CONFIG_DIR='" + AccountDir(launchAccount).Replace("'", "''") + "'; claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "");
+            string script = "$env:CLAUDE_CONFIG_DIR='" + AccountDir(launchAccount).Replace("'", "''") + "'; " + (AccountLoggedIn(launchAccount) ? "" : "claude auth login; ") + "claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "");
             cmd = "powershell.exe -NoLogo -NoExit -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         }
         LaunchExternalCmd((dir ?? "").TrimEnd('\\'), cmd, title);
@@ -1407,7 +1410,8 @@ class Launcher {
         var all = new List<string> { null }; all.AddRange(Accounts());
         foreach (var a in all) {
             string em = AccountEmail(a), v = a;
-            var mi = new MenuItem { Header = (a ?? "기본 계정") + "  ·  " + (em ?? "로그인 필요"), Tag = launchAccount == a ? "\xE73E" : "" };
+            bool inn = a == null || AccountLoggedIn(a);
+            var mi = new MenuItem { Header = (a ?? "기본 계정") + "  ·  " + (inn ? (em ?? "로그인됨") : "로그인 필요 (열면 로그인 창)"), Tag = launchAccount == a ? "\xE73E" : "" };
             mi.Click += delegate {
                 launchAccount = v; SaveAccount(); UpdateChips();
                 status.Text = (v ?? "기본 계정") + "(으)로 새 탭을 엽니다. 이미 열린 탭은 그대로입니다.";
@@ -1415,9 +1419,20 @@ class Launcher {
             cm.Items.Add(mi);
         }
         cm.Items.Add(new Separator { Background = B("#22FFFFFF"), Margin = new Thickness(6, 4, 6, 4), Height = 1 });
-        var add = new MenuItem { Header = "계정 추가 (새 탭에서 /login)", Tag = "\xE710" };
+        var add = new MenuItem { Header = "계정 추가 (바로 로그인 창)", Tag = "\xE710" };
         add.Click += delegate { AddAccount(); };
         cm.Items.Add(add);
+        var others = Accounts();
+        if (others.Count > 0) {
+            var relog = new MenuItem { Header = "다시 로그인", Tag = "\xE72E" };
+            var del = new MenuItem { Header = "계정 삭제", Tag = "\xE74D" };
+            foreach (var a in others) {
+                string v = a;
+                var r1 = new MenuItem { Header = a }; r1.Click += delegate { OpenLogin(v); }; relog.Items.Add(r1);
+                var d1 = new MenuItem { Header = a }; d1.Click += delegate { DeleteAccount(v); }; del.Items.Add(d1);
+            }
+            cm.Items.Add(relog); cm.Items.Add(del);
+        }
         cm.IsOpen = true;
     }
     void AddAccount() {
@@ -1426,8 +1441,27 @@ class Launcher {
         bool ok; string msg = RunAccounts("add " + name, out ok);
         if (!ok) { MessageBox.Show(w, "계정 폴더를 만들지 못했습니다.\n" + msg, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         launchAccount = name; SaveAccount(); UpdateChips();
-        OpenTab(name + " · 로그인", Scanner.Root, PsCmd(InnerArgs(null, null)), null);
-        status.Text = name + " 탭에서 /login 으로 다른 클로드 계정에 로그인하세요. 세팅은 기본 계정과 같습니다.";
+        OpenLogin(name);
+    }
+    // 그 계정으로 로그인 창(claude auth login)을 띄우고, 로그인이 끝나면 같은 탭에서 claude가 이어서 열린다.
+    void OpenLogin(string name) {
+        var t0 = launchAccount; launchAccount = name;
+        OpenTab(name + " · 로그인", Scanner.Root, "powershell.exe -NoLogo -NoExit -Command claude auth login; claude " + InnerArgs(null, null), null);
+        var nt = tabs.LastOrDefault(); if (nt != null) nt.Account = name;
+        launchAccount = t0;
+        status.Text = name + ": 브라우저에서 로그인할 클로드 계정을 고르세요. 끝나면 이 탭에서 바로 쓸 수 있습니다.";
+    }
+    // 로그인 정보(.credentials.json 의 claudeAiOauth)가 있으면 로그인된 계정이다.
+    static bool AccountLoggedIn(string n) {
+        try { string f = System.IO.Path.Combine(AccountDir(n), ".credentials.json"); return File.Exists(f) && Regex.IsMatch(File.ReadAllText(f, Encoding.UTF8), "\"claudeAiOauth\"\\s*:\\s*\\{[^}]*\"accessToken\""); } catch { return false; }
+    }
+    void DeleteAccount(string name) {
+        if (tabs.Any(x => x.Account == name && !x.Exited)) { MessageBox.Show(w, name + " 계정으로 열린 탭이 있습니다. 그 탭을 닫은 뒤 지우세요.", "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (MessageBox.Show(w, name + " 계정을 지울까요?\n로그인 정보와 이 계정의 입력 기록만 지웁니다. 세션·메모리·세팅은 함께 쓰는 원본이라 남습니다.", "Claude 런처", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        bool ok; string msg = RunAccounts("remove " + name, out ok);
+        if (!ok) { MessageBox.Show(w, "지우지 못했습니다.\n" + msg, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (launchAccount == name) { launchAccount = null; SaveAccount(); }
+        UpdateChips(); status.Text = name + " 계정을 지웠습니다.";
     }
     void LaunchExternalCmd(string dir, string cmd, string title) {
         if (!Directory.Exists(dir)) return;
