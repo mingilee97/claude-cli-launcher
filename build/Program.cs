@@ -420,6 +420,8 @@ class TermTab {
     public readonly StringBuilder Buf = new StringBuilder(); public bool FlushPending; public DateTime LastOut;
     // 세션 간 편지: 사용자가 마지막으로 친 때, 마지막으로 편지를 넣은 때.
     public DateTime LastInput, MailAt;
+    // 이 탭을 연 클로드 계정. null이면 기본 계정(~/.claude).
+    public string Account;
 }
 
 public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj P { get; set; } public string Display { get; set; } public string Glyph { get; set; }
@@ -464,6 +466,8 @@ class Launcher {
     int compactWindow = 450000; List<string> compactItems = new List<string> { "plan", "done", "now" }; string compactCustom = "";
     int footDense; StackPanel footUsage, panelTabs; string panelCat = "plan"; Border ultraGlow, ultraEdge, termCardB; TextBlock ultraLabel; bool ultraShown; DateTime planM; string planText; string planFor; TextBlock handoffNote, txtHandoff; Button btnHandoff;
     ContextMenu picker; bool pickerIsModel; DateTime pickerClosedAt; bool launchUltra;
+    // 새로 여는 탭의 클로드 계정(null = 기본). 칩: 아래 줄의 계정 버튼.
+    string launchAccount = LoadAccount(); Button btnAccount; TextBlock txtAccount; ContextMenu acctMenu; DateTime acctClosedAt;
     string launchModel, launchEffort; DispatcherTimer tick; FileSystemWatcher watcher; int watchPending; string lastSig;
     public static readonly string BaseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     static readonly string[][] MODELS = { new[] { "opus", "Opus 5.5" }, new[] { "sonnet", "Sonnet 5.5" }, new[] { "haiku", "Haiku 5.5" }, new[] { "fable", "Fable 5.2" } };
@@ -505,6 +509,9 @@ class Launcher {
         w.SizeChanged += delegate { int d = w.ActualWidth < 1160 ? 2 : w.ActualWidth < 1330 ? 1 : 0; if (d != footDense) { footDense = d; RenderPanel(true); } };
         btnModel.Click += delegate { ShowPicker(btnModel, true); };
         btnEffort.Click += delegate { ShowPicker(btnEffort, false); };
+        btnAccount = F<Button>("BtnAccount"); txtAccount = F<TextBlock>("TxtAccount");
+        btnAccount.Click += delegate { ShowAccountPicker(); };
+        txtAccount.Text = launchAccount ?? "기본 계정";
         btnPanel.Click += delegate { panelOn = !panelOn; Layout(); };
         InitCat();
         tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -693,7 +700,14 @@ class Launcher {
         // 작업본에서 연 탭이 있으면 그 프로젝트를 펼쳐 둔다(저장하지는 않는다).
         var openNow = new HashSet<string>(openDirs, StringComparer.OrdinalIgnoreCase);
         foreach (var tb in tabs) { var pl = TabPlace(tb); if (pl[1] != null) openNow.Add(pl[0]); }
-        projects = WithTabRows(Scanner.Tree(all, openNow));
+        // 열린 세션은 줄로 보이지 않는다(폴더 줄의 작업 중 표시와 겹친다). 어느 폴더에 매달리는지만 계산해 두고, 그 폴더 줄을 빛나게 한다.
+        var tree = Scanner.Tree(all, openNow);
+        folderTabs = new Dictionary<Proj, List<TermTab>>();
+        foreach (var r in WithTabRows(tree)) if (r.Tab != null && r.Parent != null) {
+            List<TermTab> l; if (!folderTabs.TryGetValue(r.Parent, out l)) folderTabs[r.Parent] = l = new List<TermTab>();
+            l.Add((TermTab)r.Tab);
+        }
+        projects = WithTabRows(tree);
         treeSig = TreeSig(); treeReady = true;
         // 단계: 최상위 Claude 폴더가 0, 그 안의 폴더가 1, 그 아래가 2…. 단계마다 들여 쓰고 연결선을 긋는다.
         const double S = 18;
@@ -736,9 +750,11 @@ class Launcher {
     }
     // 열린 세션 줄 묶음: 첫 줄은 위 모서리, 끝 줄은 아래 모서리를 둥글게 하고 안쪽 여백을 준다.
     // 작업 중 표시: 세션 줄은 그 탭이, 폴더 줄은 그 아래 열린 탭 중 하나라도 작업 중이면 켠다.
+    Dictionary<Proj, List<TermTab>> folderTabs = new Dictionary<Proj, List<TermTab>>();
     bool RowBusy(Proj p) {
         if (p.Tab != null) { var t = (TermTab)p.Tab; return !t.Exited && t.Started && TabBusy(t); }
-        return projects != null && projects.Any(x => x.Tab != null && x.Parent == p && RowBusy(x));
+        List<TermTab> l;
+        return folderTabs.TryGetValue(p, out l) && l.Any(t => !t.Exited && t.Started && TabBusy(t));
     }
     bool IsTabRow(int i) { return i >= 0 && i < projects.Count && projects[i].Tab != null; }
     CornerRadius TabCornerOf(int i) { double t = IsTabRow(i - 1) ? 0 : 10, b = IsTabRow(i + 1) ? 0 : 10; return new CornerRadius(t, t, b, b); }
@@ -959,11 +975,22 @@ class Launcher {
         // 제미나이 탭이면 훅(gemini-hook.js)이 탭 상태를 쓰도록 알린다. 클로드 탭이면 지워서, 그 안에서 부른 agy는 에이전트 카드로 남는다.
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_KIND", tab.Kind);
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER_PLAN", tab.PlanId);
+        // 다른 계정 탭: 세팅을 기본 계정과 맞춘 뒤 그 계정 폴더를 설정 폴더로 넘긴다. 런처 자신의 값은 바로 되돌린다.
+        string acctDir = null;
+        if (tab.Account != null) {
+            if (Directory.Exists(AccountDir(tab.Account))) {
+                bool ok; string msg = RunAccounts("sync " + tab.Account, out ok);
+                if (!ok) status.Text = "계정 세팅을 맞추지 못했습니다: " + msg;
+                acctDir = AccountDir(tab.Account);
+            } else { status.Text = "계정 폴더가 없어 기본 계정으로 엽니다: " + tab.Account; tab.Account = null; }
+        }
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", acctDir ?? BaseConfigDir);
         try { p.Start(tab.Cmd, tab.Dir, cols, rows); }
         catch (Exception ex) {
             tab.Exited = true;
             Post(new { t = "o", id = tab.Id, d = "\x1b[31m" + ex.Message + "\x1b[0m\r\n" });
         }
+        finally { Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", BaseConfigDir); }
         RenderTabs();
     }
 
@@ -982,7 +1009,7 @@ class Launcher {
             if (ex != null) { Activate(ex); return; }
         }
         if (web == null) { LaunchExternalCmd(dir, cmd, title); return; }
-        var tab = new TermTab { Id = nextId++, Title = title ?? "Claude", Dir = dir, Cmd = cmd, SessionId = sessionId, Kind = kind, PlanId = planId };
+        var tab = new TermTab { Id = nextId++, Title = title ?? "Claude", Dir = dir, Cmd = cmd, SessionId = sessionId, Kind = kind, PlanId = planId, Account = kind == null ? launchAccount : null };
         tab.Key = Process.GetCurrentProcess().Id + "-" + tab.Id;
         tab.UltraPending = kind == null && (launchUltra || UltraRemembered(sessionId));
         tabs.Add(tab);
@@ -1178,10 +1205,14 @@ class Launcher {
         foreach (var g in folders) folderStrip.Children.Add(MakeFolder(g.Key, g.ToList()));
         foreach (var t in tabs.Where(x => FolderOf(x).Equals(tabFolder, StringComparison.OrdinalIgnoreCase))) tabStrip.Children.Add(MakeTab(t));
     }
-    // 왼쪽 맨 위 '작업 중' 묶음: 작업 중·답 기다림 세션만 모아 보인다.
+    // 왼쪽 맨 위 '작업 중' 묶음: 작업 중·답 기다림 세션만 모아 보인다. 지금은 끈다.
+    const bool ShowRunBox = false;
     void RenderRunBox() {
         var box = w.FindName("RunBox") as StackPanel; var head = w.FindName("RunHead") as TextBlock;
         if (box == null || head == null) return;
+        // 사용자 요청(2026-12-08): 이 묶음은 폴더 줄의 작업 중 표시와 겹쳐 보이지 않게 한다. 작업 중인 폴더 줄이 어둡게 빛난다.
+        head.Visibility = Visibility.Collapsed; box.Visibility = Visibility.Collapsed; box.Children.Clear();
+        if (!ShowRunBox) return;
         var list = tabs.Where(t => TabState(t) <= 1).OrderBy(t => TabState(t)).ToList();
         int nb = list.Count(t => TabState(t) == 0), nw = list.Count - nb, ni = tabs.Count(t => TabState(t) == 2);
         box.Children.Clear();
@@ -1319,7 +1350,84 @@ class Launcher {
 
     static bool SafeId(string id) { return id != null && Regex.IsMatch(id, "^[A-Za-z0-9-]{1,64}$"); }
     void LaunchExternal(string dir, string claudeArgs, string title) {
-        LaunchExternalCmd((dir ?? "").TrimEnd('\\'), PsCmd(claudeArgs), title);
+        string cmd = PsCmd(claudeArgs);
+        if (launchAccount != null && Directory.Exists(AccountDir(launchAccount))) {
+            bool ok; RunAccounts("sync " + launchAccount, out ok);
+            // 바깥 창(wt)은 ; 를 명령 구분자로 읽으므로 PowerShell 명령을 통째로 인코딩해 넘긴다.
+            string script = "$env:CLAUDE_CONFIG_DIR='" + AccountDir(launchAccount).Replace("'", "''") + "'; claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "");
+            cmd = "powershell.exe -NoLogo -NoExit -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        }
+        LaunchExternalCmd((dir ?? "").TrimEnd('\\'), cmd, title);
+    }
+
+    // ---------- 클로드 계정 ----------
+    // 다른 계정은 %USERPROFILE%\.claude-accounts\<이름> 을 설정 폴더(CLAUDE_CONFIG_DIR)로 쓴다.
+    // 세션·메모리·스킬·모드·훅 폴더 연결과 settings.json·CLAUDE.md 맞추기는 accounts.js 가 한다.
+    static readonly string BaseConfigDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    static string AccountsRoot { get { string e = Environment.GetEnvironmentVariable("CLAUDE_ACCOUNTS_DIR"); return !string.IsNullOrEmpty(e) ? e : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude-accounts"); } }
+    static bool SafeAccount(string n) { return n != null && Regex.IsMatch(n, "^[A-Za-z0-9가-힣_-]{1,32}$"); }
+    static string AccountDir(string n) { return System.IO.Path.Combine(AccountsRoot, n); }
+    static List<string> Accounts() {
+        try { return Directory.GetDirectories(AccountsRoot).Select(d => System.IO.Path.GetFileName(d)).Where(SafeAccount).OrderBy(x => x, StringComparer.Ordinal).ToList(); }
+        catch { return new List<string>(); }
+    }
+    static string AccountEmail(string n) {
+        string f = n != null ? System.IO.Path.Combine(AccountDir(n), ".claude.json")
+            : !string.IsNullOrEmpty(BaseConfigDir) ? System.IO.Path.Combine(BaseConfigDir, ".claude.json")
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json");
+        try { var m = Regex.Match(File.ReadAllText(f, Encoding.UTF8), "\"emailAddress\"\\s*:\\s*\"([^\"]+)\""); return m.Success ? m.Groups[1].Value : null; } catch { return null; }
+    }
+    static string AccountFile { get { return System.IO.Path.Combine(BaseDir, "cache", "account.txt"); } }
+    static string LoadAccount() {
+        try { string a = File.ReadAllText(AccountFile, Encoding.UTF8).Trim(); return SafeAccount(a) && Directory.Exists(AccountDir(a)) ? a : null; } catch { return null; }
+    }
+    void SaveAccount() {
+        try { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AccountFile)); File.WriteAllText(AccountFile, launchAccount ?? "", new UTF8Encoding(false)); } catch { }
+    }
+    static string RunAccounts(string args, out bool ok) {
+        ok = false;
+        try {
+            var psi = new ProcessStartInfo("node", "\"" + System.IO.Path.Combine(BaseDir, "accounts.js") + "\" " + args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, WorkingDirectory = BaseDir };
+            foreach (var k in new[] { "CLAUDE_LAUNCHER_TAB", "CLAUDE_LAUNCHER_KIND", "CLAUDE_LAUNCHER_PLAN" }) psi.EnvironmentVariables.Remove(k);
+            using (var p = Process.Start(psi)) {
+                var err = p.StandardError.ReadToEndAsync();
+                string o = p.StandardOutput.ReadToEnd();
+                if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return "시간 초과"; }
+                ok = p.ExitCode == 0;
+                return (o + err.Result).Trim();
+            }
+        } catch (Exception ex) { return ex.Message; }
+    }
+    void ShowAccountPicker() {
+        if (acctMenu != null && acctMenu.IsOpen) { acctMenu.IsOpen = false; return; }
+        if ((DateTime.Now - acctClosedAt).TotalMilliseconds < 400) { acctClosedAt = DateTime.MinValue; return; }
+        var cm = new ContextMenu { PlacementTarget = btnAccount, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = -6 };
+        cm.Closed += delegate { acctClosedAt = DateTime.Now; if (acctMenu == cm) acctMenu = null; };
+        acctMenu = cm;
+        var all = new List<string> { null }; all.AddRange(Accounts());
+        foreach (var a in all) {
+            string em = AccountEmail(a), v = a;
+            var mi = new MenuItem { Header = (a ?? "기본 계정") + "  ·  " + (em ?? "로그인 필요"), Tag = launchAccount == a ? "\xE73E" : "" };
+            mi.Click += delegate {
+                launchAccount = v; SaveAccount(); UpdateChips();
+                status.Text = (v ?? "기본 계정") + "(으)로 새 탭을 엽니다. 이미 열린 탭은 그대로입니다.";
+            };
+            cm.Items.Add(mi);
+        }
+        cm.Items.Add(new Separator { Background = B("#22FFFFFF"), Margin = new Thickness(6, 4, 6, 4), Height = 1 });
+        var add = new MenuItem { Header = "계정 추가 (새 탭에서 /login)", Tag = "\xE710" };
+        add.Click += delegate { AddAccount(); };
+        cm.Items.Add(add);
+        cm.IsOpen = true;
+    }
+    void AddAccount() {
+        var have = Accounts(); int n = 2; while (have.Contains("계정" + n)) n++;
+        string name = "계정" + n;
+        bool ok; string msg = RunAccounts("add " + name, out ok);
+        if (!ok) { MessageBox.Show(w, "계정 폴더를 만들지 못했습니다.\n" + msg, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        launchAccount = name; SaveAccount(); UpdateChips();
+        OpenTab(name + " · 로그인", Scanner.Root, PsCmd(InnerArgs(null, null)), null);
+        status.Text = name + " 탭에서 /login 으로 다른 클로드 계정에 로그인하세요. 세팅은 기본 계정과 같습니다.";
     }
     void LaunchExternalCmd(string dir, string cmd, string title) {
         if (!Directory.Exists(dir)) return;
@@ -1387,6 +1495,7 @@ class Launcher {
             effText = eff == null ? "수준 확인 중" : EffortName(eff); effLv = eff;
 
         }
+        if (txtAccount != null) txtAccount.Text = (t != null && t.Kind == null ? t.Account : launchAccount) ?? "기본 계정";
         txtModel.Text = "◆ " + modelText;
         txtModel.Foreground = ModelBrush(modelKey);
         bool ultra = t == null ? launchUltra : (t.Ultra || t.UltraPending);
@@ -1643,7 +1752,7 @@ class Launcher {
         panelBody.Children.Add(box);
     }
 
-    Dictionary<string, object> cachedLimits; DateTime limitsStamp;
+    Dictionary<string, object> cachedLimits; DateTime limitsStamp; string limitsPath;
     void RenderPanel() { RenderPanel(false); }
     void RenderPanel(bool force) {
         if (panelBody == null) return;
@@ -1726,7 +1835,10 @@ class Launcher {
         bool gem = t != null && t.Kind != null;
         if (gem) rl = gemQuota;
         if (!gem && (rl == null || (Get(rl, "five_hour") == null && Get(rl, "seven_day") == null))) {
-            cachedLimits = ReadJson(System.IO.Path.Combine(Scanner.ClaudeHome, @"mods\statusline\statusline-ratelimits.json"), ref limitsStamp, cachedLimits);
+            string acc = t != null ? t.Account : launchAccount;
+            string lp = acc != null ? System.IO.Path.Combine(AccountDir(acc), "statusline-ratelimits.json") : System.IO.Path.Combine(Scanner.ClaudeHome, @"mods\statusline\statusline-ratelimits.json");
+            if (lp != limitsPath) { limitsPath = lp; limitsStamp = DateTime.MinValue; cachedLimits = null; }
+            cachedLimits = ReadJson(lp, ref limitsStamp, cachedLimits);
             rl = cachedLimits; stale = true;
         }
         double now = NowMs();
@@ -2609,7 +2721,7 @@ class Launcher {
                 bool ultra = t.Ultra;
                 Log("handoff: saved " + path + " (" + text.Length + " chars), opening " + id);
                 OpenTab(name + " · 이어 진행", t.Dir, PsCmd(args), id);
-                var nt = tabs.LastOrDefault(); if (nt != null && nt.SessionId == id) { nt.UltraPending = ultra; lastHandoffTab = nt; }
+                var nt = tabs.LastOrDefault(); if (nt != null && nt.SessionId == id) { nt.UltraPending = ultra; nt.Account = t.Account; lastHandoffTab = nt; }
                 CloseTab(t);
                 status.Text = "인계를 마쳤습니다 · 이전 세션을 닫고 새 세션에서 이어 갑니다";
             } else if ((DateTime.Now - t.HandoffAt).TotalMinutes > 15) {
@@ -2844,6 +2956,39 @@ class Launcher {
         for (int k = 0; k < subs.Count; k++) for (int i = 0; i < (k == 0 ? 3 : 2); i++) OpenTab(System.IO.Path.GetFileName(subs[k]) + " · 세션 " + (i + 1), subs[k], "powershell.exe -NoLogo -NoProfile -Command \"Start-Sleep 30\"", null);
     }
 
+    // ---------- 보여 주기 화면 (--showcase --shot 파일): 가짜 프로젝트·세션으로 깔끔한 예시 화면을 찍는다 ----------
+    public void Showcase() {
+        w.Topmost = true; w.Activate();
+        Func<string, string> D = n => System.IO.Path.Combine(Scanner.Root, n);
+        SelectDir("블로그-자동화");
+        OpenTab("글 초안 다듬기", D("블로그-자동화"), FakeTerm("지난주 초안 세 편 문장 다듬어 줘", new[] { "초안 3편을 읽었습니다", "문장 길이를 줄이고 소제목을 정리하는 중…" }), null);
+        var main = tabs.LastOrDefault();
+        OpenTab("마감일 알림 추가", D("할일-앱"), FakeTerm("할 일에 마감일 알림 기능 넣어 줘", new[] { "일정 모듈을 읽었습니다", "알림 화면을 만드는 중…" }), null);
+        OpenTab("로그인 버그", D("할일-앱"), FakeTerm("로그인 후 화면이 하얗게 나와", new[] { "원인을 찾았습니다" }), null);
+        OpenTab("월별 매출 그래프", D("데이터-분석"), FakeTerm("월별 매출 그래프 그려 줘", new[] { "그래프를 그렸습니다" }), null);
+        if (main != null) Activate(main);
+        var st = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        st.Tick += delegate {
+            st.Stop();
+            foreach (var x in tabs) if (x != main) x.Started = true;
+            foreach (var x in tabs) {
+                if (x.Title.Contains("초안") || x.Title.Contains("마감일")) x.FakeBusy = true;
+                else if (x.Title.Contains("로그인")) x.Unseen = true;
+            }
+            DemoData(); SetCat("plan"); UpdateStates(); RenderTabs(); Rescan();
+            var s1 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3200) };
+            s1.Tick += delegate {
+                s1.Stop(); Shot();
+                ShowAccountPicker();
+                var s2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                s2.Tick += delegate { s2.Stop(); string keep = shot; shot = keep.Replace(".png", "-account.png"); Shot(); shot = keep; w.Close(); };
+                s2.Start();
+            };
+            s1.Start();
+        };
+        st.Start();
+    }
+
     // ---------- 티저 영상 (--teaser 출력폴더): 가짜 자료로 화면을 차례로 바꾸며 초당 15장씩 찍는다 ----------
     static string FakeTerm(string ask, string[] lines) {
         var sb = new StringBuilder("powershell.exe -NoLogo -NoProfile -Command \"");
@@ -2940,7 +3085,7 @@ static class App {
     [STAThread]
     static void Main(string[] args) {
         string shot = args.Length >= 2 && args[0] == "--shot" ? args[1] : null;
-        bool demo = args.Contains("--demo") || args.Contains("--np") || args.Contains("--selftest");
+        bool demo = args.Contains("--demo") || args.Contains("--np") || args.Contains("--selftest") || args.Contains("--showcase");
         bool np = args.Contains("--np");
         int sti = Array.IndexOf(args, "--selftest");
         string selftest = sti >= 0 && sti + 1 < args.Length ? args[sti + 1] : null;
@@ -2972,7 +3117,11 @@ static class App {
             int nwi = Array.IndexOf(args, "--width"); if (nwi >= 0 && nwi + 1 < args.Length) w.Width = double.Parse(args[nwi + 1]);
             w.Loaded += delegate {
                 l.Rescan(); l.InitWeb();
-                if (teaser != null) {
+                if (args.Contains("--showcase")) {
+                    var sc = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+                    sc.Tick += delegate { sc.Stop(); l.Showcase(); };
+                    sc.Start();
+                } else if (teaser != null) {
                     var tz = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
                     tz.Tick += delegate { tz.Stop(); l.Teaser(teaser); };
                     tz.Start();

@@ -80,6 +80,15 @@ cd claude-cli-launcher
 - **Claude 설정 폴더**: 환경 변수 `CLAUDE_CONFIG_DIR`가 있으면 그곳, 없으면 `%USERPROFILE%\.claude`.
 - `launcher-settings.json`은 런처가 켤 때마다 자기 폴더 경로에 맞춰 새로 씁니다. 손으로 고치지 않아도 됩니다.
 
+## 클로드 계정 여러 개
+
+아래 줄의 계정 칩에서 클로드 계정을 고르면, 새로 여는 탭이 그 계정으로 열립니다. 세팅, 세션, 메모리는 계정끼리 함께 씁니다.
+
+- 계정마다 설정 폴더 `%USERPROFILE%\.claude-accounts\<이름>`을 `CLAUDE_CONFIG_DIR`로 씁니다. 로그인 정보, 입력 기록, 한도 표시는 계정마다 따로입니다.
+- `projects`(세션·메모리), `skills`, `mods`, `hooks`, `plugins` 같은 폴더는 기본 `~/.claude`로 연결(junction)합니다.
+- `settings.json`, `CLAUDE.md`, `keybindings.json`은 탭을 열 때마다 새로 고친 쪽을 다른 쪽에 복사합니다.
+- 계정 칩의 '계정 추가'를 누르면 새 탭이 열립니다. 그 탭에서 `/login` 하면 됩니다. 명령 줄로는 `node accounts.js add|list|sync|run|remove <이름>`을 씁니다.
+
 ## 알아 둘 점
 
 - 기본은 **일반 권한**으로 실행됩니다. 런처 안 세션에 관리자 권한이 필요하면 `.\install.ps1 -Admin` 또는 `.\build.ps1 -Admin`으로 빌드하세요(켤 때마다 UAC 창이 뜹니다).

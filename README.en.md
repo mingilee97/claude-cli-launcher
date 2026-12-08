@@ -70,6 +70,15 @@ No Visual Studio or .NET SDK needed: `build.ps1` uses the `csc.exe` that comes w
 - **Claude config folder**: `CLAUDE_CONFIG_DIR` if set, else `%USERPROFILE%\.claude`.
 - `launcher-settings.json` is regenerated on every start for the current install path.
 
+## Multiple Claude accounts
+
+Pick an account from the account chip in the bottom bar, and new tabs open signed in to that account. Settings, sessions and memory are shared between accounts.
+
+- Each account uses `%USERPROFILE%\.claude-accounts\<name>` as its `CLAUDE_CONFIG_DIR`. The login, input history and usage limits stay separate per account.
+- Folders such as `projects` (sessions and memory), `skills`, `mods`, `hooks` and `plugins` are junctions to the main `~/.claude`.
+- `settings.json`, `CLAUDE.md` and `keybindings.json` are synced each time a tab opens, with the newer copy winning.
+- "Add account" in the chip opens a new tab where you run `/login`. From the command line, use `node accounts.js add|list|sync|run|remove <name>`.
+
 ## Notes
 
 - Runs with normal privileges by default. Build with `.\build.ps1 -Admin` (or `install.ps1 -Admin`) if you need sessions to run elevated.
