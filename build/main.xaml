@@ -104,19 +104,57 @@
                     <Setter.Value>
                       <ControlTemplate TargetType="ListBoxItem">
                         <Grid Background="Transparent">
-                          <Border x:Name="bg" CornerRadius="10" Background="Transparent"/>
+                          <Border x:Name="bg" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent"/>
+                          <!-- 그 폴더에서 세션이 작업 중이면: 줄 전체가 반투명 유리 칸이 되고 주황 빛이 은은하게 숨 쉰다 -->
+                          <Border x:Name="busyGlass" CornerRadius="10" BorderThickness="1" Visibility="Collapsed" IsHitTestVisible="False">
+                            <Border.Background>
+                              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#2AF2B35E" Offset="0"/>
+                                <GradientStop Color="#12FFFFFF" Offset="0.5"/>
+                                <GradientStop Color="#08FFFFFF" Offset="1"/>
+                              </LinearGradientBrush>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#55FFFFFF" Offset="0"/>
+                                <GradientStop Color="#12FFFFFF" Offset="1"/>
+                              </LinearGradientBrush>
+                            </Border.BorderBrush>
+                          </Border>
+                          <Border x:Name="busyHalo" CornerRadius="10" BorderThickness="1" BorderBrush="#66F2B35E" Visibility="Collapsed" IsHitTestVisible="False">
+                            <Border.Effect><DropShadowEffect Color="#F2B35E" BlurRadius="20" ShadowDepth="0" Opacity="0.55"/></Border.Effect>
+                          </Border>
                           <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9" Background="{DynamicResource AccentBrush}" Opacity="0"/>
                           <ContentPresenter Margin="{TemplateBinding Padding}"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="#0FFFFFFF"/></Trigger>
                           <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="bg" Property="Background" Value="#1CFFFFFF"/>
-                            <Setter TargetName="bar" Property="Opacity" Value="1"/>
+                            <!-- 고른 줄: 주황 막대 대신 반투명 유리 칸으로 보인다 -->
+                            <Setter TargetName="bg" Property="Background">
+                              <Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1FFFFFFF" Offset="0"/><GradientStop Color="#0DFFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value>
+                            </Setter>
+                            <Setter TargetName="bg" Property="BorderBrush">
+                              <Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#40FFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value>
+                            </Setter>
                           </Trigger>
                           <DataTrigger Binding="{Binding TabVis}" Value="Visible">
                             <Setter TargetName="bg" Property="Opacity" Value="0"/>
                           </DataTrigger>
+                          <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                              <Condition Binding="{Binding Busy}" Value="True"/>
+                              <Condition Binding="{Binding TabVis}" Value="Collapsed"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="busyGlass" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="busyHalo" Property="Visibility" Value="Visible"/>
+                            <MultiDataTrigger.EnterActions>
+                              <BeginStoryboard x:Name="busyPulse"><Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="busyHalo" Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:1.6" AutoReverse="True" RepeatBehavior="Forever"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                              </Storyboard></BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="busyPulse"/></MultiDataTrigger.ExitActions>
+                          </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                       </ControlTemplate>
                     </Setter.Value>
@@ -132,10 +170,28 @@
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Grid>
-                  <!-- 열린 세션 줄: 프로젝트 줄 아래에 검은 칸으로 묶인다 -->
+                  <!-- 열린 세션 줄: 프로젝트 줄 아래에 붙는다 -->
                   <Border Margin="{Binding Indent}" Visibility="{Binding TabVis}" Background="Transparent" CornerRadius="{Binding TabCorner}" Padding="{Binding TabPad}">
                     <Grid>
-                    <Border x:Name="tabBar" Width="2.5" CornerRadius="2" HorizontalAlignment="Left" Margin="0,8,0,8" Background="#F2B35E" Opacity="0"/>
+                    <!-- 작업 중인 세션 줄: 반투명 유리 칸 위로 주황 빛이 은은하게 숨 쉰다 -->
+                    <Border x:Name="tabGlass" Grid.ColumnSpan="5" Margin="0" CornerRadius="10" BorderThickness="1" Visibility="Collapsed" IsHitTestVisible="False">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                          <GradientStop Color="#4D2A1A0A" Offset="0"/>
+                          <GradientStop Color="#59000000" Offset="0.5"/>
+                          <GradientStop Color="#5E000000" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Border.Background>
+                      <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                          <GradientStop Color="#55FFFFFF" Offset="0"/>
+                          <GradientStop Color="#12FFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Border.BorderBrush>
+                    </Border>
+                    <Border x:Name="tabHalo" Grid.ColumnSpan="5" Margin="0" CornerRadius="10" BorderThickness="1" BorderBrush="#66F2B35E" Visibility="Collapsed" IsHitTestVisible="False">
+                      <Border.Effect><DropShadowEffect Color="#F2B35E" BlurRadius="20" ShadowDepth="0" Opacity="0.55"/></Border.Effect>
+                    </Border>
                     <Border x:Name="tabIn" CornerRadius="8" Padding="11,0,9,0" Height="30">
                       <DockPanel x:Name="tabBody">
                         <Image x:Name="tabDot" Source="{Binding Icon}" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,9,0" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality">
@@ -159,7 +215,7 @@
                     <Border Grid.Column="3" CornerRadius="8" Padding="7,0,7,1" Background="#14FFFFFF" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding CountVis}">
                       <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource Faint}"/>
                     </Border>
-                    <Ellipse x:Name="dirBusy" Grid.Column="2" Width="7" Height="7" Fill="#F2B35E" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"/>
+                    <Ellipse x:Name="dirBusy" Grid.Column="2" Width="8" Height="8" Fill="#F2B35E" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"/>
                     <TextBlock Grid.Column="4" Text="{Binding TimeText}" FontSize="11" Foreground="{DynamicResource Faint}" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
                   </Grid>
                   </Grid>
@@ -168,17 +224,17 @@
                       <Setter TargetName="dirBusy" Property="Visibility" Value="Visible"/>
                       <DataTrigger.EnterActions>
                         <BeginStoryboard x:Name="pulse"><Storyboard>
-                          <DoubleAnimation Storyboard.TargetName="dirBusy" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
-                        </Storyboard></BeginStoryboard>
+                          <DoubleAnimation Storyboard.TargetName="dirBusy" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>                        </Storyboard></BeginStoryboard>
                       </DataTrigger.EnterActions>
                       <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="pulse"/></DataTrigger.ExitActions>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="0">
-                      <Setter TargetName="tabIn" Property="Background" Value="#14F2B35E"/>
+                      <Setter TargetName="tabGlass" Property="Visibility" Value="Visible"/>
+                      <Setter TargetName="tabHalo" Property="Visibility" Value="Visible"/>
                       <Setter TargetName="tabSt" Property="Foreground" Value="#F2B35E"/>
-                      <Setter TargetName="tabBar" Property="Opacity" Value="1"/>
                       <DataTrigger.EnterActions>
                         <BeginStoryboard x:Name="spin"><Storyboard>
+                          <DoubleAnimation Storyboard.TargetName="tabHalo" Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:1.6" AutoReverse="True" RepeatBehavior="Forever"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                           <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.1" RepeatBehavior="Forever"/>
                         </Storyboard></BeginStoryboard>
                       </DataTrigger.EnterActions>
@@ -186,7 +242,6 @@
                     </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="1">
                       <Setter TargetName="tabSt" Property="Foreground" Value="#E8C79A"/>
-                      <Setter TargetName="tabBar" Property="Opacity" Value="0.6"/>
                       <DataTrigger.EnterActions>
                         <BeginStoryboard x:Name="breathe"><Storyboard>
                           <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/>
@@ -360,6 +415,13 @@
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE945;" FontFamily="{DynamicResource Icons}" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
               <TextBlock x:Name="TxtEffort" Text="기본 수준" Margin="7,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock Text="&#xE70D;" FontFamily="{DynamicResource Icons}" FontSize="9" Foreground="{DynamicResource Faint}" Margin="8,1,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="BtnAccount" Style="{DynamicResource ChipBtn}" Margin="8,0,0,0" ToolTip="클로드 계정 고르기: 새로 여는 탭부터 이 계정으로 엽니다. 세팅·세션·메모리는 계정끼리 함께 씁니다.">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE77B;" FontFamily="{DynamicResource Icons}" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="TxtAccount" Text="기본 계정" Margin="7,0,0,0" VerticalAlignment="Center"/>
               <TextBlock Text="&#xE70D;" FontFamily="{DynamicResource Icons}" FontSize="9" Foreground="{DynamicResource Faint}" Margin="8,1,0,0" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
