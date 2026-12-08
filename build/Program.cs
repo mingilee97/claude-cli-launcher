@@ -2747,6 +2747,12 @@ class Launcher {
                 string oldId = Str(t.St, "session_id") ?? t.SessionId;
                 text = Regex.Replace(text, @"^\s*#\s+[^\n]*\n", "");
                 File.WriteAllText(path, "# 인계 기록\n\n- 프로젝트 폴더: " + t.Dir + "\n- 이전 세션: " + oldId + "\n- 만든 때: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n\n" + text + "\n", new UTF8Encoding(false));
+                // 새 세션의 플랜 파일을 이전 세션 플랜으로 미리 만들어 둔다. 없으면 새 세션이 첫 단계에서 플랜을 읽다 '파일 없음' 오류를 내고, 오른쪽 플랜 칸도 빈다.
+                try {
+                    string pd = System.IO.Path.Combine(BaseDir, "plans");
+                    string oldPlan = System.IO.Path.Combine(pd, (oldId ?? "") + ".md"), newPlan = System.IO.Path.Combine(pd, id + ".md");
+                    if (oldId != null && SafeId(oldId) && File.Exists(oldPlan) && !File.Exists(newPlan)) File.Copy(oldPlan, newPlan);
+                } catch (Exception ex) { Log("handoff plan copy: " + ex.Message); }
                 string model = Str(t.St, "model", "id") ?? launchModel;
                 string effort = Str(t.St, "effort", "level") ?? launchEffort;
                 string first = "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 이 파일을 먼저 읽고, 남은 일과 바로 다음 단계를 짧게 정리해 보여 준 뒤 그 다음 단계를 이어서 진행하세요. 사용자 확인이 필요한 일(삭제, 배포, 에이전트 띄우기 등)이면 진행하기 전에 묻습니다.";
