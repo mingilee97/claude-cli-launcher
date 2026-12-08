@@ -104,10 +104,31 @@ function syncJson(dir) {
   return changed ? [".claude.json(MCP 서버·프로젝트 신뢰) 맞춤"] : [];
 }
 
+// MCP 서버 로그인(OAuth)은 .credentials.json 의 mcpOAuth 에 계정 폴더마다 따로 저장된다.
+// 그대로 두면 계정마다 Higgsfield·Canva 같은 MCP 인증을 다시 해야 하므로, 양쪽에서 더 새 토큰을 골라 맞춘다.
+// 클로드 로그인(claudeAiOauth)은 건드리지 않는다.
+function syncMcpOAuth(dir) {
+  const fa = path.join(MAIN, ".credentials.json"), fb = path.join(dir, ".credentials.json");
+  const a = readJson(fa), b = readJson(fb) || {};
+  if (!a) return [];
+  const ma = a.mcpOAuth || {}, mb = b.mcpOAuth || {};
+  const score = (v) => (v && v.accessToken ? 1e15 : 0) + ((v && v.expiresAt) || 0);
+  let ca = false, cb = false; const names = [];
+  for (const k of new Set([...Object.keys(ma), ...Object.keys(mb)])) {
+    const va = ma[k], vb = mb[k];
+    if (JSON.stringify(va) === JSON.stringify(vb)) continue;
+    if (score(va) >= score(vb)) { if (va && va.accessToken) { mb[k] = va; cb = true; names.push(k.split("|")[0]); } }
+    else if (vb && vb.accessToken) { ma[k] = vb; ca = true; names.push(k.split("|")[0]); }
+  }
+  if (ca) { a.mcpOAuth = ma; writeJson(fa, a); }
+  if (cb) { b.mcpOAuth = mb; writeJson(fb, b); }
+  return names.length ? ["MCP 인증 맞춤: " + names.join(", ")] : [];
+}
+
 function sync(name) {
   const dir = accDir(name);
   if (!fs.existsSync(dir)) die("없는 계정: " + name + " (먼저 add)");
-  return [...ensureJunctions(dir), ...syncFiles(dir), ...syncJson(dir)];
+  return [...ensureJunctions(dir), ...syncFiles(dir), ...syncJson(dir), ...syncMcpOAuth(dir)];
 }
 
 function accounts() {
