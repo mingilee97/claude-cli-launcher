@@ -435,7 +435,7 @@ static class StateArt {
 class TermTab {
     // 상태: 일하다 멈췄는데 아직 그 탭을 안 봤으면 '답 기다림'.
     public bool WasBusy, Unseen, FakeBusy, WasWait, FakeWait;
-    // 사용자가 마지막으로 답한 때(Enter, 숫자·글자 한 개, Esc). 허락 창에 답했으면 '확인 필요' 표시를 지운다.
+    // 사용자가 마지막으로 답한 때(Enter, 숫자 한 개, Esc, Ctrl+C). 허락 창에 답했으면 '확인 필요' 표시를 지운다.
     public DateTime LastAnswer;
     public int Id; public string Title, Dir, Cmd, SessionId;
     // Kind: null이면 클로드 탭, "gemini"면 agy 탭. GemAg: 이 탭의 클로드가 부른 agy(제미나이) 에이전트 카드.
@@ -443,7 +443,17 @@ class TermTab {
     public bool Started, Exited; public Pty Pty; public string Key;
     public Dictionary<string, object> St, Pane; public DateTime StM, PaneM;
     public string PendModel, PendEffort; public DateTime PendAt;
-    public bool HandoffWaiting; public string HandoffTranscript; public long HandoffOffset; public DateTime HandoffAt;
+    public bool HandoffWaiting, HandoffScanning; public string HandoffTranscript; public long HandoffOffset; public DateTime HandoffAt;
+    // 인계 문서 훑기: 시작한 때, 받아 둔 인계 본문, 몇 번째 훑기인지(늦게 끝난 훑기의 결과를 버리는 데 쓴다).
+    public int HandoffScanId; public DateTime HandoffScanAt; public string HandoffBody;
+    // 자동 허용을 끈 제미나이 탭이라 편지를 미루고 있다고 이미 알렸는지.
+    public bool MailHoldTold;
+    // 탭을 연 때. 새 제미나이 탭은 첫 차례(안내문)가 끝난 뒤부터 편지를 받는다: GemBusySeen 작업 중 표시를 본 적 있음, GemTurnSeen 첫 차례가 끝남.
+    public DateTime OpenedAt = DateTime.UtcNow; public bool GemBusySeen, GemTurnSeen;
+    // 사용자가 마지막으로 Tab을 누른 때. 허락 창에서 Tab을 누르면 덧붙일 말을 쓰는 칸이 열려, 그 뒤의 숫자는 선택이 아니라 글자가 된다.
+    public DateTime LastTab;
+    // 사용자가 마지막으로 Esc·Ctrl+C를 누른 때(차례를 끊었는지 보는 데 쓴다).
+    public DateTime LastEsc;
     public bool Ultra, UltraPending; public DateTime UltraSetAt; public long UltraScan = -1; public bool UltraFlag;
     public readonly StringBuilder Buf = new StringBuilder(); public bool FlushPending; public DateTime LastOut;
     // 세션 간 편지: 사용자가 마지막으로 친 때, 마지막으로 편지를 넣은 때.
@@ -623,6 +633,9 @@ class Launcher {
         btnOpen.Click += delegate { OpenSelected(); };
         btnNew.Click += delegate { NewSession(); };
         btnGem = F<Button>("BtnGem"); btnGem.Click += delegate { NewGemini(); };
+        // 오른쪽 클릭: 새 제미나이 탭의 모델·추론 수준·허락 방식을 고른다.
+        btnGem.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowGemMenu(btnGem); };
+        LoadGemPrefs(); UpdateGemTip();
         btnFolder.Click += delegate { var p = CurProj(); if (p != null && Directory.Exists(p.Dir)) Process.Start("explorer.exe", "\"" + p.Dir + "\""); };
 
         // 새 프로젝트
@@ -707,6 +720,7 @@ class Launcher {
                 var r = MessageBox.Show(w, "실행 중인 터미널이 " + running + "개 있습니다.\n창을 닫으면 모두 끝납니다. 닫을까요?", "Claude 런처", MessageBoxButton.YesNo, MessageBoxImage.Question);
                 if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
             }
+            SaveScanningHandoffs();
             foreach (var t in tabs) { if (t.Pty != null) t.Pty.Kill(); DeleteStatus(t); }
             try { File.Delete(StatusPath("tabs-" + Process.GetCurrentProcess().Id + ".json")); } catch { }
         };
@@ -1023,13 +1037,30 @@ class Launcher {
         }
         int id = Convert.ToInt32(m["id"]);
         var tab = tabs.FirstOrDefault(x => x.Id == id); if (tab == null) return;
-        if (t == "i") { string d = m["d"] as string ?? ""; if (!Regex.IsMatch(d, @"^\x1b\[(I|O|<[\d;]+[Mm])$")) tab.LastInput = DateTime.UtcNow; if (d.Contains("\r") || d.Length == 1) tab.LastAnswer = DateTime.UtcNow; if (tab.Pty != null) tab.Pty.Write(d); }
+        if (t == "i") TabInput(tab, m["d"] as string ?? "");
         else if (t == "r") {
             int cols = Convert.ToInt32(m["cols"]), rows = Convert.ToInt32(m["rows"]);
             if (!tab.Started) StartTab(tab, cols, rows); else if (tab.Pty != null) tab.Pty.Resize(cols, rows);
         }
     }
 
+    // 터미널 화면에서 온 입력(사용자가 친 키). 포커스·마우스 알림은 사용자 입력으로 치지 않는다.
+    void TabInput(TermTab tab, string d) {
+        if (!Regex.IsMatch(d, @"^\x1b\[(I|O|<[\d;]+[Mm])$")) tab.LastInput = DateTime.UtcNow;
+        if (d == "\t") tab.LastTab = DateTime.UtcNow;
+        if (d == "\x1b" || d == "\x03") tab.LastEsc = DateTime.UtcNow;
+        if (IsAnswerKey(d) && !(d.Length == 1 && d[0] >= '1' && d[0] <= '9' && AmendOpen(tab))) tab.LastAnswer = DateTime.UtcNow;
+        if (tab.Pty != null) tab.Pty.Write(d);
+    }
+    // 지금 떠 있는 허락 창에서 Tab을 눌렀는지(표시 파일이 생긴 뒤에 Tab이 있었는지). 그러면 숫자는 덧붙일 말의 글자라 답으로 치지 않는다.
+    // Enter(보내기)와 Esc(창 닫기)는 그 상태에서도 답이다(실제 Claude Code 2.1.330 으로 확인, 2026-12-09).
+    bool AmendOpen(TermTab t) {
+        if (t.LastTab == DateTime.MinValue || t.Key == null) return false;
+        try {
+            foreach (var sfx in new[] { "-wait", "-ask" }) { string f = StatusPath(t.Key + sfx); if (File.Exists(f) && t.LastTab > File.GetLastWriteTimeUtc(f)) return true; }
+        } catch { }
+        return false;
+    }
     void StartTab(TermTab tab, int cols, int rows) {
         tab.Started = true;
         var p = new Pty();
@@ -1130,6 +1161,7 @@ class Launcher {
     void CloseTab(TermTab tab) {
         if (tab.Pty != null) tab.Pty.Kill();
         tabs.Remove(tab);
+        if (tab.HandoffScanning && !closedScans.Contains(tab)) closedScans.Add(tab);
         Post(new { t = "close", id = tab.Id });
         DeleteStatus(tab);
         if (activeTab == tab) Activate(tabs.Count > 0 ? tabs[tabs.Count - 1] : null);
@@ -1199,6 +1231,29 @@ class Launcher {
             return true;
         } catch { return false; }
     }
+    // 허락 창에 '답한' 입력인지: Enter, Esc, Ctrl+C, 숫자 한 개. Tab(덧붙일 말 쓰기)이나 글자 하나는 답이 아니다.
+    // 그런 키로 표시를 지우면 창이 그대로 떠 있는데도 편지가 들어간다.
+    internal static bool IsAnswerKey(string d) {
+        if (string.IsNullOrEmpty(d)) return false;
+        if (d.IndexOf('\r') >= 0) return true;
+        return d.Length == 1 && (d[0] == '\x1b' || d[0] == '\x03' || (d[0] >= '1' && d[0] <= '9'));
+    }
+    // 허락 창이 떠 있거나 방금 떴을 수 있는지. 글자를 넣기 전에(편지, 모델·추론 칩, Ultracode, 인계) 이것으로 막는다.
+    // Claude Code 의 허락 알림(-wait)은 창이 뜨고 6초쯤 지나야 온다(독립 검수 1번). 그 사이는 PermissionRequest·Elicitation 훅이 남기는 임시 표시(-ask)로 메운다.
+    // 임시 표시는 탭의 상태 표시를 바꾸지 않고, 알림이 뒤따르지 않으면(다른 훅이 대신 답했거나 사용자가 곧바로 답함) 15초 뒤에 스스로 지운다.
+    bool TabAsking(TermTab t) {
+        if (TabWaiting(t)) return true;
+        if (t == null || t.Exited || t.Pty == null || t.Key == null) return false;
+        try {
+            string f = StatusPath(t.Key + "-ask");
+            if (!File.Exists(f)) return false;
+            DateTime at = File.GetLastWriteTimeUtc(f);
+            if (t.LastAnswer > at) { File.Delete(f); return false; }
+            DateTime last = t.LastInput > at ? t.LastInput : at;
+            if ((DateTime.UtcNow - last).TotalSeconds > 15) { File.Delete(f); return false; }
+            return true;
+        } catch { return false; }
+    }
     // 런처 창이 뒤에 있거나 내려가 있을 때 세션이 끝나거나 허락을 구하면 작업 표시줄 아이콘을 깜빡인다(창을 앞으로 가져오면 멈춤).
     void FlashTaskbar() {
         try {
@@ -1258,6 +1313,7 @@ class Launcher {
         var now = DateTime.UtcNow;
         foreach (var t in tabs) {
             if (t.Key == null || !t.Started || t.Exited || t.Pty == null || t.HandoffWaiting) continue;
+            if (t.Kind != null && !t.GemTurnSeen) GemTrack(t);
             string d = MailDir(t); if (!Directory.Exists(d)) continue;
             var files = Directory.GetFiles(d, "*.json"); if (files.Length == 0) continue;
             // 편지를 넣은 뒤 그 탭이 받아 일을 시작할 틈, 사용자가 치던 글과 섞이지 않을 틈을 둔다.
@@ -1266,24 +1322,81 @@ class Launcher {
             t.St = ReadJson(StatusPath(t.Key + ".json"), ref t.StM, t.St);
             if (t.Kind == null && t.St == null) continue;
             if (TabBusy(t)) continue;
+            // 허락 창이 떠 있으면 넣지 않는다. 편지 글과 Enter가 허락 창의 선택으로 들어가 사용자 모르게 승인될 수 있다(감사 A01).
+            if (TabAsking(t)) continue;
+            // 자동 허용을 끈 제미나이 탭은 agy가 위험하다고 본 작업에서 허락을 묻는데, 그 허락 창을 알리는 표시(-wait)가 없다. 작업 중 표시가 남아 있으면 출력이 멈춰 있어도(허락 창일 수 있다) 넣지 않는다.
+            // 훅 소식이 아직 없으면(St == null) 상태를 알 수 없으므로 그때도 넣지 않는다.
+            if (t.Kind != null && !GemAutoTab(t)) {
+                bool hold = t.St == null;
+                if (!hold) { try { hold = File.Exists(StatusPath(t.Key + "-busy")); } catch { hold = true; } }
+                // 사용자가 Esc로 차례를 끊으면 agy는 끝났다는 소식을 보내지 않아 작업 중 표시가 남는다. 그대로 두면 편지가 다음 차례까지 묶인다.
+                if (hold && t.St != null && GemInterrupted(t)) hold = false;
+                if (hold) {
+                    // 탭 줄에는 '쉼'으로 보일 수 있으니, 왜 편지가 안 들어가는지 한 번 알린다(독립 검수 4번).
+                    if (!t.MailHoldTold) { t.MailHoldTold = true; status.Text = "#" + t.Id + " " + t.Title + "  ·  자동 허용을 끈 제미나이 탭이라 차례가 끝난 뒤에 편지를 넣습니다"; Log("mail held (gemini ask tab) " + t.Key); }
+                    continue;
+                }
+            }
+            // 새 제미나이 탭은 첫 차례(안내문)가 끝난 뒤에 받는다. 그 전에는 '쉼'으로 보여도 agy가 아직 입력을 받지 않아 편지가 사라진다.
+            if (t.Kind != null && !t.GemTurnSeen) continue;
             var f = files.OrderBy(x => File.GetLastWriteTimeUtc(x)).First();
             Dictionary<string, object> m;
-            try { m = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); } catch { continue; }
+            try { m = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); }
+            catch {
+                // 읽지 못하는 편지 파일이 맨 앞에 남으면 그 탭의 편지가 모두 막힌다. 방금 쓴 파일이 아니면 옆으로 치운다(독립 검수 10번).
+                try {
+                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds > 10) {
+                        string aside = System.IO.Path.Combine(d, "done"); Directory.CreateDirectory(aside);
+                        File.Copy(f, System.IO.Path.Combine(aside, System.IO.Path.GetFileName(f) + ".bad"), true); File.Delete(f);
+                        Log("mail unreadable, set aside: " + System.IO.Path.GetFileName(f));
+                    }
+                } catch { }
+                continue;
+            }
             string done = System.IO.Path.Combine(d, "done");
             try { Directory.CreateDirectory(done); File.Copy(f, System.IO.Path.Combine(done, System.IO.Path.GetFileName(f)), true); File.Delete(f); } catch { continue; }
-            t.MailAt = now;
+            // 편지 id는 답장 명령(reply <id>)에 그대로 들어간다. lmsg.js가 만드는 꼴(글자·숫자)이 아니면 넣지 않는다.
+            if (!ReMailId.IsMatch(Str(m, "id") ?? "")) { Log("mail rejected (bad id) to " + t.Key); continue; }
+            t.MailAt = now; t.MailHoldTold = false;
             TypeLine(t, MailLine(m));
-            status.Text = "편지 전달  ·  #" + Str(m, "fromId") + " " + Str(m, "fromName") + "  →  #" + t.Id + " " + t.Title;
+            status.Text = "편지 전달  ·  #" + MailField(m, "fromId", ReMailNum, 6) + " " + MailField(m, "fromName", null, 80) + "  →  #" + t.Id + " " + t.Title;
             Log("mail delivered " + Str(m, "id") + " to " + t.Key);
         }
     }
-    static string MailLine(Dictionary<string, object> m) {
-        string id = Str(m, "id") ?? "", text = Str(m, "text") ?? "";
-        text = Regex.Replace(text, @"[\x00-\x1f\x7f]+", " ").Trim();
+    // 제미나이 탭의 차례가 사용자 손에 끊겼는지: 이번 차례가 시작된 뒤에 Esc·Ctrl+C를 눌렀고, 그 뒤로(3초 안의 화면 갱신 말고는) 출력이 없으며 10초가 지났다.
+    // Esc 뒤에 출력이 이어졌으면 차례가 계속된 것이라(허락 창이 다시 뜰 수 있다) 끊긴 것으로 보지 않는다(실제 agy 1.5.27 로 확인, 2026-12-09).
+    bool GemInterrupted(TermTab t) {
+        try {
+            string f = StatusPath(t.Key + "-busy"); if (!File.Exists(f)) return false;
+            if (t.LastEsc <= File.GetLastWriteTimeUtc(f)) return false;
+            return (DateTime.UtcNow - t.LastEsc).TotalSeconds > 10 && t.LastOut <= t.LastEsc.AddSeconds(3);
+        } catch { return false; }
+    }
+    // 새 제미나이 탭이 편지를 받을 준비가 됐는지 본다(Tick마다). agy는 뜬 뒤 안내문(-i) 차례를 시작하기 전 몇 초 동안
+    // 상태 소식은 왔는데 작업 중 표시는 아직 없어 '쉼'으로 보인다. 이때 넣은 편지는 agy 화면이 뜨기 전이라 사라진다(실제 agy 1.5.27 로 확인, 2026-12-09).
+    // 작업 중 표시가 생겼다가 없어지면 첫 차례가 끝난 것이다. 표시가 낡았거나(출력 30초 없음) 90초가 지나면 그냥 받는다. 이어 연 대화는 안내문 차례가 없다.
+    void GemTrack(TermTab t) {
+        if (t.SessionId != null) { t.GemTurnSeen = true; return; }
+        bool busy = false; try { busy = File.Exists(StatusPath(t.Key + "-busy")); } catch { }
+        if (busy) { t.GemBusySeen = true; if ((DateTime.UtcNow - t.LastOut).TotalSeconds > 30) t.GemTurnSeen = true; return; }
+        if (t.GemBusySeen || (DateTime.UtcNow - t.OpenedAt).TotalSeconds > 90) t.GemTurnSeen = true;
+    }
+    // 끝은 \z 로 맞춘다. $ 는 문자열 끝의 줄바꿈 앞에서도 맞는다.
+    static readonly Regex ReMailId = new Regex(@"^[A-Za-z0-9_-]{1,64}\z"), ReMailNum = new Regex(@"^\d{1,6}\z");
+    // 편지의 글자는 터미널에 그대로 타이핑된다. 제어 문자(ESC, CR 등)가 있으면 Enter나 터미널 명령으로 들어가므로 모두 지운다(감사 S4).
+    internal static string MailField(Dictionary<string, object> m, string key, Regex only, int max) {
+        string v = Regex.Replace(Str(m, key) ?? "", @"[\x00-\x1f\x7f-\x9f]+", " ").Trim();
+        if (only != null && !only.IsMatch(v)) return "?";
+        return v.Length > max ? v.Substring(0, max) + "…" : v;
+    }
+    static bool GemAutoTab(TermTab t) { return (t.Cmd ?? "").IndexOf("--dangerously-skip-permissions", StringComparison.Ordinal) >= 0; }
+    internal static string MailLine(Dictionary<string, object> m) {
+        string id = MailField(m, "id", ReMailId, 64), text = Str(m, "text") ?? "";
+        text = Regex.Replace(text, @"[\x00-\x1f\x7f-\x9f]+", " ").Trim();
         bool cut = text.Length > 1500; if (cut) text = text.Substring(0, 1500) + "…";
         string cmd = "node \"" + System.IO.Path.Combine(BaseDir, "lmsg.js").Replace('\\', '/') + "\"";
         string kind = Str(m, "fromKind") == "gemini" ? "제미나이" : "클로드";
-        return "[세션 메시지 " + id + " · 보낸 탭 #" + Str(m, "fromId") + " " + Str(m, "fromName") + " (" + kind + ") · " + Str(m, "hop") + "/10번째] " + text
+        return "[세션 메시지 " + id + " · 보낸 탭 #" + MailField(m, "fromId", ReMailNum, 6) + " " + MailField(m, "fromName", null, 80) + " (" + kind + ") · " + MailField(m, "hop", ReMailNum, 3) + "/10번째] " + text
             + (cut ? " (전문: " + cmd + " read " + id + ")" : "")
             + (Str(m, "replyTo") != null
                 ? " — 당신이 보낸 편지에 온 답입니다. 더 물을 것이 없으면 답장하지 말고 결과를 사용자에게 알리세요. 더 물을 것이 있을 때만 " + cmd + " reply " + id + " \"내용\" 을 씁니다."
@@ -1468,7 +1581,7 @@ class Launcher {
         return sb.ToString();
     }
 
-    static bool SafeId(string id) { return id != null && Regex.IsMatch(id, "^[A-Za-z0-9-]{1,64}$"); }
+    static bool SafeId(string id) { return id != null && Regex.IsMatch(id, @"^[A-Za-z0-9-]{1,64}\z"); }
     void LaunchExternal(string dir, string claudeArgs, string title) {
         string cmd = PsCmd(claudeArgs);
         if (launchAccount != null && Directory.Exists(AccountDir(launchAccount))) {
@@ -1661,13 +1774,20 @@ class Launcher {
         if (ultra) { txtEffort.Inlines.Add(new Run("  ")); txtEffort.Inlines.Add(new Run("Ultracode") { Foreground = Rainbow(false), FontWeight = FontWeights.SemiBold }); }
         UpdateUltraVisual();
     }
-    string launchModelOf(TermTab t) { var m = Regex.Match(t.Cmd ?? "", @"--model (\w+)"); return m.Success ? m.Groups[1].Value : null; }
+    string launchModelOf(TermTab t) { var m = Regex.Match(t.Cmd ?? "", @"--model ([\w.-]+)"); return m.Success ? m.Groups[1].Value : null; }
 
     void ShowPicker(Button anchor, bool isModel) {
-        if (activeTab != null && activeTab.Kind != null) { status.Text = "제미나이 탭의 모델은 agy 안에서 /model 로 바꿉니다."; return; }
         // 열린 메뉴를 다시 누르면 닫는다. 메뉴 밖을 누르면 메뉴가 먼저 닫히므로, 방금 같은 메뉴가 닫혔으면 다시 열지 않는다.
         if (picker != null && picker.IsOpen) { bool same = pickerIsModel == isModel; picker.IsOpen = false; if (same) return; }
         if (pickerIsModel == isModel && (DateTime.Now - pickerClosedAt).TotalMilliseconds < 400) { pickerClosedAt = DateTime.MinValue; return; }
+        // 제미나이 탭: 실행 중인 agy는 안에서 /model 로 바꾼다(고르는 창이라 글로 보낼 수 없다). 여기서는 새 제미나이 탭에 쓸 값을 고른다.
+        if (activeTab != null && activeTab.Kind != null) {
+            var gm = ShowGemMenu(anchor);
+            gm.Closed += delegate { pickerClosedAt = DateTime.Now; if (picker == gm) picker = null; };
+            picker = gm; pickerIsModel = isModel;
+            status.Text = "이 탭의 모델은 agy 안에서 /model 로 바꿉니다. 여기서 고른 값은 새 제미나이 탭에 씁니다.";
+            return;
+        }
         var cm = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = -6 };
         cm.Closed += delegate { pickerClosedAt = DateTime.Now; if (picker == cm) picker = null; };
         picker = cm; pickerIsModel = isModel;
@@ -1706,6 +1826,7 @@ class Launcher {
             UpdateChips(); return;
         }
         if (t.Pty == null || t.Exited || v == null) return;
+        if (DialogOpen(t)) return;
         // 글자와 Enter를 나눠 보낸다. 한 번에 보내면 붙여넣기로 여겨 Enter가 줄바꿈이 될 수 있다.
         TypeLine(t, (isModel ? "/model " : "/effort ") + v);
         if (isModel) t.PendModel = v; else t.PendEffort = v;
@@ -1724,6 +1845,7 @@ class Launcher {
         try { File.Delete(StatusPath(t.Key + "-ultra")); } catch { }
         try { File.Delete(StatusPath(t.Key + "-busy")); } catch { }
         try { File.Delete(StatusPath(t.Key + "-wait")); } catch { }
+        try { File.Delete(StatusPath(t.Key + "-ask")); } catch { }
         try { File.Delete(StatusPath(t.Key + "-gem-agents.json")); } catch { }
     }
     Dictionary<string, object> ReadJson(string path, ref DateTime stamp, Dictionary<string, object> old) {
@@ -1750,7 +1872,7 @@ class Launcher {
         t.GemAg = ReadJson(StatusPath(t.Key + "-gem-agents.json"), ref t.GemAgM, t.GemAg);
         RefreshGemQuota();
         // 울트라코드로 시작을 골랐으면 Claude가 처음 응답 준비를 마친 뒤(첫 상태 정보가 온 뒤) 켠다.
-        if (t.UltraPending && t.St != null && t.Pty != null && !t.Exited) { t.UltraPending = false; t.Ultra = true; t.UltraSetAt = DateTime.Now; TypeLine(t, "/effort ultracode"); RememberUltra(t); }
+        if (t.UltraPending && t.St != null && t.Pty != null && !t.Exited && !TabAsking(t)) { t.UltraPending = false; t.Ultra = true; t.UltraSetAt = DateTime.Now; TypeLine(t, "/effort ultracode"); RememberUltra(t); }
         // 사용자가 직접 /effort ultracode 를 쳐도 모드가 알려 준다. 버튼으로 바꾼 직후 몇 초는 모드가 따라올 때까지 기다린다.
         foreach (var tt in tabs) ScanUltra(tt);
         UpdateChips();
@@ -2589,10 +2711,154 @@ class Launcher {
         if (agy == null) { MessageBox.Show(w, "제미나이(agy) 프로그램을 찾지 못했습니다.\nAntigravity CLI를 설치한 뒤 다시 시도해 주세요.", "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (s != null && !SafeId(s.Id)) return;
         EnsureGemHooks();
+        // 다른 런처 창에서 바꾼 값을 따른다. 모델 목록도 하루에 한 번 여기서 새로 받는다(뒤에서 돌고, 다음 탭부터 쓰인다).
+        if (!gemPrefsDirty) { LoadGemPrefs(); UpdateGemTip(); }
+        if (s == null) RefreshGemModels();
         string plan = s != null ? (s.PlanId != null && SafeId(s.PlanId) ? s.PlanId : s.Id) : "gemini-" + Guid.NewGuid().ToString("N").Substring(0, 12);
-        // 제미나이는 검증·작업 대행으로 쓰므로 허용 창에서 멈추지 않게 모든 명령을 자동 허용한다(사용자 결정, 2026-11-29).
-        string args = " --dangerously-skip-permissions" + extra + (s != null ? " --conversation " + s.Id : " -i '" + GemIntro(plan).Replace("'", "''") + "'");
+        // 제미나이는 검증·작업 대행으로 쓰므로 기본은 허락 창에서 멈추지 않게 모든 명령을 자동 허용한다(사용자 결정, 2026-11-29).
+        // 자동 허용이면 다른 탭이 보낸 편지 한 통으로 허락 없이 명령이 돈다(감사 A02). 그래서 제미나이 버튼 오른쪽 클릭 메뉴에서 끌 수 있게 했다.
+        // 꺼도 agy 기본 모드는 안전하다고 본 명령을 묻지 않고 실행한다. 위험한 작업(작업 폴더 밖 덮어쓰기 등)만 묻는다.
+        string sel = "", note = null;
+        // 고른 모델·추론 수준은 새 대화에만 붙인다. 이어 열기(--conversation)와 함께 쓰는 것은 확인하지 못했다. 자체 시험처럼 extra에 이미 있으면 붙이지 않는다.
+        if (s == null && extra.IndexOf("--model", StringComparison.Ordinal) < 0 && extra.IndexOf("--effort", StringComparison.Ordinal) < 0) sel = GemLaunchArgs(out note);
+        string args = (gemAuto ? " --dangerously-skip-permissions" : "") + extra + sel + (s != null ? " --conversation " + s.Id : " -i '" + GemIntro(plan).Replace("'", "''") + "'");
         OpenTab(title, dir, "powershell.exe -NoLogo -NoExit -Command & '" + agy.Replace("'", "''") + "'" + args, s != null ? "gem-" + s.Id : null, "gemini", plan);
+        if (note == null) note = gemPrefsNote;
+        if (note != null) status.Text = note;
+    }
+
+    // ---------- 새 제미나이 탭의 모델·추론 수준·허락 방식 ----------
+    // agy 는 --model <계열>(gemini-4-neon 등)과 --effort <수준>을 따로 받는다. 계열에 없는 수준을 주면 agy가 바로 끝나므로 계열마다 고를 수 있는 수준을 지킨다(2026-12-09 직접 시험).
+    string gemModel, gemEffort; bool gemAuto = true;
+    // gemPrefsNote: 설정 파일을 읽지 못했을 때 새 탭을 열며 알릴 말. gemPrefsDirty: 저장에 실패해 파일이 메모리 값보다 낡았다(다시 읽으면 고른 값이 되돌아간다).
+    string gemPrefsNote; bool gemPrefsDirty;
+    static string GemPrefsFile { get { return System.IO.Path.Combine(BaseDir, "cache", "gemini-launch.json"); } }
+    static string GemModelsFile { get { return System.IO.Path.Combine(BaseDir, "cache", "agy-models.txt"); } }
+    static readonly string[] GemLevels = { "none", "low", "medium", "high", "xhigh", "max" };
+    // agy models 출력이 없을 때 쓰는 목록(2026-12-09에 본 것).
+    const string GemModelsFallback = "gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\ngemini-4-neon-low\tGemini 4 Neon (Low)\n"
+        + "gemini-4-carbon-medium\tGemini 4 Carbon (Medium)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\ngemini-4-carbon-low\tGemini 4 Carbon (Low)\n"
+        + "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\ngemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n";
+    // 한 줄 'gemini-4-neon-high<탭>Gemini 4 Neon (High)' 에서 계열(gemini-4-neon), 이름(Gemini 4 Neon), 수준(high)을 뽑아 계열별로 묶는다. 결과: {계열, 이름, "low,medium,..."}.
+    internal static List<string[]> ParseGemModels(string txt) {
+        var order = new List<string>(); var names = new Dictionary<string, string>(); var lv = new Dictionary<string, List<string>>();
+        foreach (var raw in (txt ?? "").Split('\n')) {
+            var m = Regex.Match(raw.Trim(), @"^(gemini-[\w.-]+?)-(none|low|medium|high|xhigh|max)\t(.+?)(?:\s*\([^)]*\))?$");
+            if (!m.Success) continue;
+            string f = m.Groups[1].Value;
+            if (!lv.ContainsKey(f)) { order.Add(f); lv[f] = new List<string>(); names[f] = m.Groups[3].Value.Trim(); }
+            if (!lv[f].Contains(m.Groups[2].Value)) lv[f].Add(m.Groups[2].Value);
+        }
+        return order.Select(f => new[] { f, names[f], string.Join(",", lv[f].OrderBy(x => Array.IndexOf(GemLevels, x))) }).ToList();
+    }
+    static List<string[]> GemFamilies() {
+        string txt = null;
+        try { if (File.Exists(GemModelsFile)) txt = File.ReadAllText(GemModelsFile, Encoding.UTF8); } catch { }
+        var r = ParseGemModels(txt); return r.Count > 0 ? r : ParseGemModels(GemModelsFallback);
+    }
+    // 모델 목록은 계정마다 다르므로 agy models 로 하루에 한 번 뒤에서 새로 받는다.
+    static int gemModelsBusy;
+    static void RefreshGemModels() {
+        try { if (File.Exists(GemModelsFile) && (DateTime.Now - File.GetLastWriteTime(GemModelsFile)).TotalHours < 24) return; } catch { }
+        string agy = FindAgy(); if (agy == null || Interlocked.Exchange(ref gemModelsBusy, 1) == 1) return;
+        ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                var psi = new ProcessStartInfo(agy, "models") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = BaseDir };
+                // 런처 프로세스에는 마지막으로 연 탭의 표시(CLAUDE_LAUNCHER_TAB 등)가 남아 있다. 물려주면 agy 훅이 그 탭의 상태 파일을 건드릴 수 있다.
+                foreach (var k in new[] { "CLAUDE_LAUNCHER_TAB", "CLAUDE_LAUNCHER_KIND", "CLAUDE_LAUNCHER_PLAN" }) psi.EnvironmentVariables.Remove(k);
+                using (var p = Process.Start(psi)) {
+                    var err = p.StandardError.ReadToEndAsync();
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return; }
+                    string o = outTask.Wait(5000) ? outTask.Result : "";
+                    if (ParseGemModels(o).Count > 0) { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(GemModelsFile)); File.WriteAllText(GemModelsFile, o, new UTF8Encoding(false)); }
+                }
+            } catch (Exception ex) { Log("agy models: " + ex.Message); }
+            finally { Interlocked.Exchange(ref gemModelsBusy, 0); }
+        });
+    }
+    void LoadGemPrefs() {
+        gemPrefsNote = null;
+        try {
+            if (!File.Exists(GemPrefsFile)) return;
+            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(GemPrefsFile, Encoding.UTF8)) as Dictionary<string, object>; if (d == null) { gemPrefsNote = GemPrefsBad(); return; }
+            string mo = Str(d, "model"), ef = Str(d, "effort"); object au;
+            gemModel = mo != null && Regex.IsMatch(mo, @"^gemini-[\w.-]{1,60}\z") ? mo : null;
+            gemEffort = ef != null && GemLevels.Contains(ef) ? ef : null;
+            if (d.TryGetValue("auto", out au)) { if (au is bool) gemAuto = (bool)au; else gemPrefsNote = GemPrefsBad(); }
+        } catch { gemPrefsNote = GemPrefsBad(); }
+    }
+    // 설정 파일을 읽지 못하면 고른 값(특히 '위험한 것만 묻기')이 말없이 기본값으로 남는다. 새 제미나이 탭을 열 때 알린다(독립 검수 6번).
+    string GemPrefsBad() { return "제미나이 설정 파일을 읽지 못해 지금 값(" + (gemAuto ? "자동 허용" : "위험한 것만 묻기") + ")으로 엽니다. 제미나이 버튼 오른쪽 클릭 메뉴에서 다시 골라 주세요."; }
+    void SaveGemPrefs() {
+        try {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(GemPrefsFile));
+            File.WriteAllText(GemPrefsFile, new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "model", gemModel }, { "effort", gemEffort }, { "auto", gemAuto } }), new UTF8Encoding(false));
+            gemPrefsDirty = false; gemPrefsNote = null;
+        } catch (Exception ex) {
+            // 메뉴 항목이 상태 글을 곧바로 덮어쓰므로, 그 뒤에 보이게 한 박자 늦춰 알린다.
+            gemPrefsDirty = true; Log("gemini prefs save: " + ex.Message);
+            w.Dispatcher.BeginInvoke(new Action(() => { status.Text = "제미나이 설정을 저장하지 못했습니다. 고른 값은 런처를 끌 때까지만 적용됩니다."; }));
+        }
+        UpdateGemTip();
+    }
+    // 새 제미나이 탭에 붙일 실행 인자. 고른 수준이 그 계열에 없으면 붙이지 않고 note 로 알린다.
+    string GemLaunchArgs(out string note) {
+        note = null;
+        var fam = gemModel == null ? null : GemFamilies().FirstOrDefault(x => x[0] == gemModel);
+        if (gemModel != null && fam == null) { note = "고른 제미나이 모델(" + gemModel + ")이 지금 모델 목록에 없어 기본 모델로 엽니다."; return ""; }
+        string a = fam != null ? " --model " + fam[0] : "";
+        if (gemEffort != null) {
+            if (fam != null && !fam[2].Split(',').Contains(gemEffort)) note = fam[1] + "에는 '" + EffortName(gemEffort) + "' 수준이 없어 모델 기본 수준으로 엽니다.";
+            else if (fam == null && !GemCommonLevels().Contains(gemEffort)) note = "기본 모델에서는 '" + EffortName(gemEffort) + "' 수준을 쓸 수 있는지 몰라 모델 기본 수준으로 엽니다.";
+            else a += " --effort " + gemEffort;
+        }
+        return a;
+    }
+    // 모델을 기본값으로 두면 어느 계열이 열릴지 모른다. 계열에 없는 수준을 주면 agy가 바로 끝나므로, 모든 계열에 있는 수준만 고르게 한다.
+    static string[] GemCommonLevels() {
+        var fams = GemFamilies(); if (fams.Count == 0) return new string[0];
+        IEnumerable<string> r = fams[0][2].Split(',');
+        foreach (var f in fams.Skip(1)) r = r.Intersect(f[2].Split(','));
+        return r.OrderBy(x => Array.IndexOf(GemLevels, x)).ToArray();
+    }
+    string GemChoiceText() {
+        var fam = gemModel == null ? null : GemFamilies().FirstOrDefault(x => x[0] == gemModel);
+        return (fam != null ? fam[1] : gemModel ?? "기본 모델") + " · " + (gemEffort == null ? "기본 수준" : EffortName(gemEffort)) + " · " + (gemAuto ? "자동 허용" : "위험한 것만 묻기");
+    }
+    void UpdateGemTip() { if (btnGem != null) btnGem.ToolTip = "이 프로젝트에서 제미나이(agy) 세션 열기\n새 탭: " + GemChoiceText() + "\n오른쪽 클릭: 모델·추론 수준·허락 방식 고르기"; }
+    ContextMenu ShowGemMenu(UIElement anchor) {
+        if (!gemPrefsDirty) { LoadGemPrefs(); UpdateGemTip(); }
+        RefreshGemModels();
+        var fams = GemFamilies();
+        var cm = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = -6 };
+        Action<string> head = h => cm.Items.Add(new MenuItem { Header = h, IsEnabled = false, Tag = "" });
+        Action<string, bool, Action> item = (h, on, act) => { var mi = new MenuItem { Header = h, Tag = on ? "\xE73E" : "" }; mi.Click += delegate { act(); }; cm.Items.Add(mi); };
+        Action sep = () => cm.Items.Add(new Separator { Background = B("#22FFFFFF"), Margin = new Thickness(6, 4, 6, 4), Height = 1 });
+        head("새 제미나이 탭 · 모델");
+        item("기본값 (agy 설정을 따름)", gemModel == null, () => { gemModel = null; if (gemEffort != null && !GemCommonLevels().Contains(gemEffort)) gemEffort = null; SaveGemPrefs(); status.Text = "새 제미나이 탭: " + GemChoiceText(); });
+        foreach (var f in fams) {
+            var ff = f;
+            item(ff[1], gemModel == ff[0], () => {
+                gemModel = ff[0];
+                if (gemEffort != null && !ff[2].Split(',').Contains(gemEffort)) gemEffort = null;
+                SaveGemPrefs(); status.Text = "새 제미나이 탭: " + GemChoiceText();
+            });
+        }
+        sep(); head("추론 수준");
+        var cur = gemModel == null ? null : fams.FirstOrDefault(x => x[0] == gemModel);
+        var levels = cur != null ? cur[2].Split(',') : GemCommonLevels();
+        item("기본값 (모델 기본 수준)", gemEffort == null, () => { gemEffort = null; SaveGemPrefs(); status.Text = "새 제미나이 탭: " + GemChoiceText(); });
+        foreach (var lv in levels) { var l = lv; item(EffortName(l), gemEffort == l, () => { gemEffort = l; SaveGemPrefs(); status.Text = "새 제미나이 탭: " + GemChoiceText(); }); }
+        sep();
+        item("허락 없이 실행 (자동 허용)", gemAuto, () => {
+            gemAuto = !gemAuto; SaveGemPrefs();
+            // 끄면 --dangerously-skip-permissions 를 붙이지 않는다. 그러면 agy는 자기 기본 모드(자동 모드)로 열려 안전한 명령과 파일 수정은 묻지 않고, 위험하다고 본 것만 묻는다.
+            // 무엇을 묻는지는 agy가 정한다(예: node -p 40+2 는 묻지 않았다. 실제 agy 1.5.27 로 확인, 2026-12-09). 명령마다 묻게 하는 실행 인자는 agy에 없다.
+            status.Text = gemAuto ? "새 제미나이 탭은 허락 없이 모든 명령을 실행합니다" : "새 제미나이 탭은 agy 기본 모드로 엽니다: 안전한 명령은 바로 실행하고 위험한 작업만 묻습니다";
+        });
+        cm.IsOpen = true;
+        return cm;
     }
     // 새 제미나이 탭의 첫 지시: 플랜 칸이 읽는 파일 위치와 형식을 알려 준다(훅으로는 지시문을 넣을 수 없었다).
     static string GemIntro(string plan) {
@@ -2774,6 +3040,7 @@ class Launcher {
         if (t.Pty == null || t.Exited) return;
         if (t.Kind != null) { status.Text = "Ultracode는 클로드 세션에서만 씁니다."; return; }
         if (t.UltraPending) { t.UltraPending = false; UpdateChips(); return; }
+        if (DialogOpen(t)) return;
         t.Ultra = !t.Ultra; t.UltraSetAt = DateTime.Now;
         TypeLine(t, t.Ultra ? "/effort ultracode" : "/effort ultracode off");
         RememberUltra(t);
@@ -2791,20 +3058,50 @@ class Launcher {
         // 인계는 한 번 쓰고 끝나므로 압축 설정과 상관없이 모든 항목을 쓴다. 특히 '사용자 지시와 선호'가 빠지면 새 세션이 정한 규칙을 잊는다.
         foreach (var it in COMPACT_ITEMS) sb.Append(" ## " + it[1] + ": " + it[2]);
         sb.Append(" ## 규칙·지침 파일: 이 대화에서 사용자와 정한 규칙을 담은 파일(프로젝트 안 rules.md, 지침 문서 등)의 전체 경로와 무엇을 정한 파일인지. 대화로만 정하고 파일에 없는 규칙은 '사용자 지시와 선호'에 원문에 가깝게 빠짐없이 적는다.");
+        sb.Append(" ## 작업 문서: 이 대화에서 만들거나 고치거나 기준으로 삼아 읽은 작업 문서(.md)의 전체 경로와 무엇을 담은 파일인지, 새 세션이 무엇부터 읽어야 하는지. 없으면 없음.");
+        // 이 세션은 도구를 쓰지 않으므로 문서를 고치지 못한다. 못 적은 내용을 인계 기록에 남겨 새 세션이 먼저 적어 넣게 한다.
+        sb.Append(" ## 문서에 아직 반영하지 못한 것: 이 대화에서 새로 알게 됐거나 사용자와 정했지만 스킬·지침·작업 문서 파일에 아직 적어 넣지 못한 내용. 넣을 파일의 전체 경로와 넣을 내용을 새 세션이 그대로 옮겨 적을 수 있게 구체적으로 쓴다. 지금은 도구를 쓰지 않으니 파일은 고치지 말고 여기에만 적는다. 없으면 없음.");
         if (!string.IsNullOrWhiteSpace(compactCustom)) sb.Append(" ## 따로 정한 것: " + compactCustom.Trim().Replace("\r", " ").Replace("\n", " "));
         sb.Append(" ## 쓴 스킬: 이 대화에서 불러 쓰거나 파일로 직접 읽어 쓴 스킬 이름과 어디에 썼는지. 스킬 목록에 없어 파일로 읽은 스킬은 SKILL.md 전체 경로를 적는다. 없으면 없음.");
-        sb.Append(" 현재 진행 작업은 비워 두지 말고, 플랜의 [진행] 단계나 마지막 사용자 요청에서 찾아 적습니다. CLAUDE.md(전역·프로젝트 맨 위)와 메모리는 새 세션도 자동으로 읽으므로 내용을 다시 적지 않지만, 그 밖의 규칙 파일은 경로를 꼭 적습니다. 확인하지 못한 것은 확인 안 됨이라고 적습니다.");
+        sb.Append(" 현재 진행 작업은 비워 두지 말고, 플랜의 [진행] 단계나 마지막 사용자 요청에서 찾아 적습니다. CLAUDE.md(전역·프로젝트 맨 위)와 메모리는 새 세션도 자동으로 읽으므로 내용을 다시 적지 않지만, 그 밖의 규칙 파일과 작업 문서는 경로를 꼭 적습니다. 확인하지 못한 것은 확인 안 됨이라고 적습니다.");
         return sb.ToString();
     }
     const string HandoffPromptOld = "[런처 인계] 이 세션을 닫고 새 세션에서 이어 갑니다. 도구는 쓰지 말고, 이 대화를 못 본 새 세션이 바로 이어 갈 수 있는 인계 기록을 한국어 마크다운으로 답하세요. 첫 줄은 <<<HANDOFF, 마지막 줄은 HANDOFF>>> 로 감쌉니다. 담을 것: 1) 목표와 사용자 요구 2) 끝낸 일 3) 남은 일과 바로 다음 단계 4) 중요한 결정과 그 이유 5) 바꾼 파일(절대 경로) 6) 주의할 점과 사용자 선호. 확인하지 못한 것은 확인 안 됨이라고 적습니다.";
+    // 허락 창이 떠 있는 탭에는 런처가 글자와 Enter를 넣지 않는다. Enter가 허락 창의 기본 선택(허용)으로 들어가 사용자 모르게 승인될 수 있다.
+    // 편지(DeliverMail)는 따로 막고, 버튼으로 넣는 것(모델·추론 수준·Ultracode·인계)은 여기서 막고 알린다.
+    bool DialogOpen(TermTab t) {
+        if (!TabAsking(t)) return false;
+        status.Text = "이 탭이 허락을 기다리고 있습니다. 터미널에서 먼저 답한 뒤 다시 눌러 주세요.";
+        return true;
+    }
+    // 허락 창 때문에 Enter를 미루는 한도(250ms 단위, 2400 = 10분).
+    internal static int TypeHoldTicks = 2400;
     void TypeLine(TermTab t, string text) {
         if (t == null || t.Pty == null || t.Exited) return;
         // 인자 없는 / 명령은 뒤에 공백을 붙인다. 붙이지 않으면 자동 완성 메뉴가 열린 채 Enter가 다른 명령(/compact → /autocompact)을 고를 수 있다.
         if (text.StartsWith("/") && text.IndexOf(' ') < 0) text += " ";
         // 글자와 Enter를 나눠 보낸다. 한 번에 보내면 붙여넣기로 여겨 Enter가 줄바꿈이 될 수 있다.
         t.Pty.Write(text);
+        // 글자를 넣은 뒤에 허락 창이 뜨면 Enter가 그 창의 선택(기본은 허용)이 된다. 창이 닫힐 때까지 Enter를 미룬다. 넣어 둔 글자는 입력 칸에 남아 있다.
+        int held = 0, clear = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        timer.Tick += delegate { timer.Stop(); if (t.Pty != null) t.Pty.Write("\r"); };
+        timer.Tick += delegate {
+            if (t.Pty == null || t.Exited) { timer.Stop(); return; }
+            if (TabAsking(t)) {
+                clear = 0;
+                if (held == 0) Log("typeline: enter held (dialog) " + t.Key);
+                if (++held < TypeHoldTicks) return;
+                // 한도(10분)가 지나도 창이 떠 있으면 Enter를 보내지 않는다. 보내면 런처가 허락 창에 대신 답하게 된다.
+                timer.Stop();
+                status.Text = "#" + t.Id + " " + t.Title + "  ·  허락 창이 닫히지 않아 넣어 둔 글을 보내지 않았습니다. 허락 창에 답한 뒤 Enter를 눌러 주세요";
+                Log("typeline: enter dropped (dialog still open) " + t.Key);
+                return;
+            }
+            // 미뤘던 Enter는 창이 닫히고 1초 동안 새 창이 뜨지 않을 때 보낸다(허락 창이 잇달아 뜨는 경우).
+            if (held > 0 && ++clear < 4) return;
+            timer.Stop(); t.Pty.Write("\r");
+            if (held > 0) Log("typeline: enter sent after dialog " + t.Key);
+        };
         timer.Start();
     }
     void UpdateHandoffButton(TermTab t) {
@@ -2826,6 +3123,7 @@ class Launcher {
     public void Handoff() {
         var t = activeTab;
         if (t == null || t.Pty == null || t.Exited || t.HandoffWaiting) return;
+        if (DialogOpen(t)) return;
         string tp = Str(t.St, "transcript_path");
         if (string.IsNullOrEmpty(tp) || !File.Exists(tp)) { status.Text = "세션 기록을 아직 찾지 못했습니다 · Claude가 준비된 뒤 다시 눌러 주세요"; return; }
         t.HandoffTranscript = tp;
@@ -2862,40 +3160,145 @@ class Launcher {
         }
         return null;
     }
-    // 이전 세션 대화 기록(jsonl)에서 쓴 스킬을 찾는다. names: Skill 도구로 부른 스킬 이름, files: 직접 읽은 SKILL.md(목록에 없는 스킬일 수 있음).
-    // rules: 이 대화에서 만들거나 고친 .md 파일과, 이름이 규칙·지침처럼 보이는 .md 파일(새 세션이 먼저 읽어야 할 것).
-    public static void UsedSkills(string transcript, List<string> names, List<string> files, List<string> rules = null) {
-        if (string.IsNullOrEmpty(transcript) || !File.Exists(transcript)) return;
-        var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-        var nameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var ruleSet = new List<string>();
-        Action<string> addRule = p => {
-            if (string.IsNullOrEmpty(p)) return;
-            p = p.Trim().Replace('\\', '/');
-            if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
-            if (!Regex.IsMatch(p, "^[A-Za-z]:/") || !p.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) return;
-            // 새 세션이 저절로 읽는 전역 지침·메모리, 런처 플랜·인계 파일, 임시 폴더는 뺀다.
-            if (Regex.IsMatch(p, @"/(\.claude|\.claude-accounts)/|/claude-cli-launcher[^/]*/(plans|handoff)/|/AppData/Local/Temp/|/skills/", RegexOptions.IgnoreCase)) return;
-            if (!ruleSet.Any(x => x.Equals(p, StringComparison.OrdinalIgnoreCase)) && File.Exists(p)) ruleSet.Add(p);
-        };
-        var reRuleName = new Regex(@"(?:[A-Za-z]:[\\/]|/[a-zA-Z]/)[^""'`\r\n<>|*?\[\]{}()]*?[\\/][^\\/""'`\r\n<>|*?\[\]{}()]*(?:rule|규칙|지침|가이드|guide|guideline|CLAUDE|AGENTS|convention|style)[^\\/""'`\r\n<>|*?\[\]{}()]*\.md", RegexOptions.IgnoreCase);
-        var reWriteCall = new Regex(@"\b(?:write|edit)\(\s*[""'`]([^""'`]+?\.md)[""'`]");
-        var reCall = new Regex(@"tools\.Skill\(\s*\{\s*skill\s*:\s*[""'`]([^""'`]+)");
-        var reFile = new Regex(@"(?:[A-Za-z]:[\\/]|/[a-zA-Z]/)[^""'`\r\n<>|*?\[\]{}()]*?[\\/]skills[\\/][^\\/""'`\r\n<>|*?\[\]{}()]+");
-        Action<string> scan = null;
-        Action<object> walk = null;
-        scan = s => {
-            foreach (Match m in reCall.Matches(s)) nameSet.Add(m.Groups[1].Value.Trim());
-            if (rules != null) { foreach (Match m in reWriteCall.Matches(s)) addRule(m.Groups[1].Value); foreach (Match m in reRuleName.Matches(s)) addRule(m.Value); }
-            foreach (Match m in reFile.Matches(s)) {
-                string p = m.Value.Replace('\\', '/').TrimEnd('/', '.', ',', ' ');
-                if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
-                int k = p.IndexOf("/skills/", StringComparison.OrdinalIgnoreCase);
-                if (k < 0) continue;
-                int e = p.IndexOf('/', k + 8); string skDir = e < 0 ? p : p.Substring(0, e);
-                if (File.Exists(skDir + "/SKILL.md")) fileSet.Add(skDir + "/SKILL.md");
+    // 이전 세션 대화 기록(jsonl)에서 새 세션이 이어받을 것을 찾는다.
+    // Names: Skill 도구로 부른 스킬, Slash: 사용자가 /이름 으로 부른 스킬, Files: 직접 읽거나 고친 스킬의 SKILL.md(이 프로젝트 스킬 목록에 없을 수 있음),
+    // Rules: 규칙·지침·요령 문서(새 세션이 모두 읽는다), Docs: 그 밖에 만들거나 고치거나 읽은 작업 문서(.md, 필요한 것부터 읽는다).
+    internal class DocHit { public string Path; public bool Wrote, Sure, Rule, Outside; public int Count, Last; }
+    internal class Carry { public List<string> Names = new List<string>(), Slash = new List<string>(), Files = new List<string>(); public List<DocHit> Rules = new List<DocHit>(), Docs = new List<DocHit>(); public int RulesCut, DocsCut; }
+    const int MaxRules = 15, MaxDocs = 20;
+    static readonly TimeSpan ReLimit = TimeSpan.FromSeconds(2);
+    // 경로 길이를 묶어 둔다. 묶지 않으면 따옴표 없이 긴 문자열(명령에 넣은 base64 등)을 훑을 때 자리마다 끝까지 다시 찾아 수십 초가 걸리고, 그동안 런처가 멈춘다.
+    const string PathCh = @"[^""'\x60\r\n<>|*?\[\]{}]";
+    const string PathHead = @"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|(?<![\w./:-])/[a-zA-Z]/)";
+    static readonly Regex ReMdPath = new Regex(PathHead + PathCh + @"{1,260}?\.md(?![\w.-])", RegexOptions.IgnoreCase, ReLimit);
+    static readonly Regex ReSkillPath = new Regex(PathHead + PathCh + @"{0,200}?[\\/]skills[\\/][^\\/\s()""'\x60<>|*?\[\]{}]{1,100}", RegexOptions.IgnoreCase, ReLimit);
+    static readonly Regex ReSkillCall = new Regex(@"tools\.Skill\(\s*\{\s*skill\s*:\s*[""'\x60]([^""'\x60\r\n]{1,100})", RegexOptions.None, ReLimit);
+    static readonly Regex ReDocCall = new Regex(@"\b(write|edit|file)\(\s*[""'\x60]([^""'\x60\r\n]{1,260}?\.md)[""'\x60]", RegexOptions.None, ReLimit);
+    static readonly Regex ReRuleName = new Regex(@"rule|규칙|지침|가이드|요령|guide|AGENTS|convention|style|매뉴얼|manual", RegexOptions.IgnoreCase);
+    // 대화 기록에 적힌 경로를 한 가지 꼴(C:/a/b.md)로 맞춘다. dir 이 있으면 상대 경로를 그 폴더 기준으로 푼다.
+    static string NormDoc(string p, string dir) {
+        if (string.IsNullOrWhiteSpace(p)) return null;
+        p = Regex.Replace(p.Trim(), @"[\\/]+", "/");
+        // 한 줄에 경로가 여러 개 이어져 잡혔으면 마지막 것만 쓴다.
+        int c = p.LastIndexOf(":/"); if (c > 1) p = p.Substring(c - 1);
+        if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
+        if (!Regex.IsMatch(p, "^[A-Za-z]:/")) {
+            if (string.IsNullOrEmpty(dir) || p.StartsWith("/") || p.StartsWith("~") || p.Contains(":") || p.Contains("$")) return null;
+            p = dir.Replace('\\', '/').TrimEnd('/') + "/" + p;
+        }
+        if (!p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || p.Length > 300) return null;
+        try { p = System.IO.Path.GetFullPath(p).Replace('\\', '/'); } catch { return null; }
+        p = char.ToUpperInvariant(p[0]) + p.Substring(1);
+        // 계정 폴더(.claude-accounts/이름)는 기본 폴더(.claude)와 guides·skills·projects 를 함께 쓴다. 같은 파일이 두 번 나오지 않게 기본 폴더 쪽 경로로 맞춘다.
+        string shared = Regex.Replace(p, @"/\.claude-accounts/[^/]+/", "/.claude/");
+        try { if (shared != p && File.Exists(shared)) p = shared; } catch { }
+        return p;
+    }
+    // 인계 목록에 넣지 않을 문서: 새 세션이 저절로 읽는 것과, 런처·Claude가 스스로 남기는 기록.
+    static bool SkipDoc(string p) {
+        string name = p.Substring(p.LastIndexOf('/') + 1);
+        if (name.Equals("CLAUDE.md", StringComparison.OrdinalIgnoreCase) || name.Equals("MEMORY.md", StringComparison.OrdinalIgnoreCase)) return true;
+        string b = (BaseDir ?? "").Replace('\\', '/').TrimEnd('/') + "/";
+        if (b.Length > 1 && (p.StartsWith(b + "plans/", StringComparison.OrdinalIgnoreCase) || p.StartsWith(b + "handoff/", StringComparison.OrdinalIgnoreCase))) return true;
+        if (Regex.IsMatch(p, @"/claude-cli-launcher[^/]*/(plans|handoff)/|/(AppData/Local/Temp|Temp/claude|node_modules|\.git|\.handoff|\.deps)/", RegexOptions.IgnoreCase)) return true;
+        // Claude 설정 폴더 안에서는 사용자가 쓰는 문서 자리(맨 위, guides, rules, 메모리 등)만 본다. 대화 기록·플러그인·캐시는 뺀다.
+        string rest = ConfigRest(p);
+        if (rest != null && rest.Contains("/") && !Regex.IsMatch(rest, @"^(guides|rules|commands|agents|docs|output-styles)/|^projects/[^/]+/memory/", RegexOptions.IgnoreCase)) return true;
+        return false;
+    }
+    // 사용자 홈의 Claude 설정 폴더(~/.claude, ~/.claude-accounts/이름, CLAUDE_CONFIG_DIR) 안이면 그 안쪽 경로를, 아니면 null.
+    // 프로젝트 안의 .claude(작업본 .claude/worktrees 등)는 설정 폴더가 아니다. 예전에는 경로 어디든 /.claude/ 가 있으면 걸려 작업본 문서가 모두 빠졌다(감사 A13).
+    internal static string ConfigRest(string p) {
+        try {
+            string home = (Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) ?? "").Replace('\\', '/').TrimEnd('/');
+            if (home.Length > 0) {
+                var m = Regex.Match(p, "^" + Regex.Escape(home) + @"/\.claude(?:-accounts/[^/]+)?/(.*)$", RegexOptions.IgnoreCase);
+                if (m.Success) return m.Groups[1].Value;
             }
+            string ch = (Scanner.ClaudeHome ?? "").Replace('\\', '/').TrimEnd('/') + "/";
+            if (ch.Length > 1 && p.StartsWith(ch, StringComparison.OrdinalIgnoreCase)) return p.Substring(ch.Length);
+        } catch { }
+        return null;
+    }
+    // 스킬 파일: SKILL.md, 설정 폴더·프로젝트 .claude 아래 skills·plugins, SKILL.md 가 있는 스킬 폴더 안의 참고 문서.
+    // 예전에는 경로에 /skills/ 만 있어도 빼서 docs/skills/design.md 같은 일반 문서도 빠졌다(감사 D2).
+    internal static bool IsSkillFile(string p) {
+        string name = p.Substring(p.LastIndexOf('/') + 1);
+        if (name.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase)) return true;
+        if (Regex.IsMatch(p, @"/\.(?:claude|agents)(?:-accounts/[^/]+)?/(?:skills|plugins)/", RegexOptions.IgnoreCase)) return true;
+        // skills 아래에서 이 파일의 폴더부터 위로 올라가며 SKILL.md 를 찾는다. skills/분류/스킬 처럼 분류 폴더가 낀 스킬도 잡는다(독립 검수 8번).
+        int k = p.LastIndexOf("/skills/", StringComparison.OrdinalIgnoreCase);
+        if (k < 0) return false;
+        try { for (string d = p.Substring(0, p.LastIndexOf('/')); d.Length > k + 7; d = d.Substring(0, d.LastIndexOf('/'))) if (File.Exists(d + "/SKILL.md")) return true; } catch { }
+        return false;
+    }
+    // 규칙으로 올려도 되는 자리: 설정 폴더(~/.claude 등)나 이 프로젝트 폴더 안. 그 밖에서 읽기만 한 문서는 이름이 규칙 같아도 참고 문서로 둔다(감사 S15).
+    internal static bool TrustedRulePlace(string p, string dir) {
+        if (ConfigRest(p) != null) return true;
+        if (string.IsNullOrEmpty(dir)) return false;
+        string d = dir.Replace('\\', '/').TrimEnd('/') + "/";
+        if (p.StartsWith(d, StringComparison.OrdinalIgnoreCase)) return true;
+        // 작업본(.claude/worktrees/이름) 탭이면 원래 프로젝트 폴더도 이 프로젝트다.
+        int wt = d.IndexOf("/.claude/worktrees/", StringComparison.OrdinalIgnoreCase);
+        return wt > 0 && p.StartsWith(d.Substring(0, wt + 1), StringComparison.OrdinalIgnoreCase);
+    }
+    // 셸 명령에서 이 자리의 .md 경로가 쓰기 대상인지(>, >>, Set-Content, Add-Content, Out-File, tee) 본다. 아니면 읽은 것으로 친다(감사 D3).
+    // cmdlet 과 경로 사이에는 -매개변수 [단순한 값] 만 올 수 있다. 괄호 속 Get-Content 나 따옴표 속 글에 든 경로는 쓰기 대상이 아니다(독립 검수 2번).
+    static readonly Regex ReShellWrite = new Regex(@"(?:(?<![=\-\w""'/>])>>?|(?<=\s1)>>?|\b(?:Set-Content|Add-Content|Out-File|Tee-Object|tee)(?![\w-])(?:\s+-[\w:]+(?:\s+[\w.:$\\/~-]+)?)*)\s*[""']?$", RegexOptions.IgnoreCase, ReLimit);
+    internal static bool ShellWrites(string s, int at) {
+        int st = Math.Max(0, at - 160); string before = s.Substring(st, at - st);
+        int cut = before.LastIndexOfAny(new[] { '\n', '\r', ';', '|' }); if (cut >= 0) before = before.Substring(cut + 1);
+        try {
+            var m = ReShellWrite.Match(before); if (!m.Success) return false;
+            // 줄 맨 앞의 > 는 글 속 인용 표시일 수 있다. 앞에 명령이 있을 때만 쓰기로 본다.
+            return !(m.Value.StartsWith(">") && before.Substring(0, m.Index).Trim().Length == 0);
+        } catch (RegexMatchTimeoutException) { return false; }
+    }
+    // ReMdPath 는 한 번에 경로 둘을 잡을 수 있고 NormDoc 은 그 가운데 마지막 경로를 쓴다. 쓰기 판정도 마지막 경로의 자리에서 한다.
+    static int LastPathAt(Match m) { string v = m.Value; int c = Math.Max(v.LastIndexOf(":/"), v.LastIndexOf(":\\")); return m.Index + (c > 1 ? c - 1 : 0); }
+    static bool IsRuleDoc(string p) {
+        return ReRuleName.IsMatch(p.Substring(p.LastIndexOf('/') + 1)) || Regex.IsMatch(p, "/(guides|rules)/", RegexOptions.IgnoreCase);
+    }
+    internal static Carry ScanCarry(string transcript, string dir) {
+        var r = new Carry();
+        if (string.IsNullOrEmpty(transcript) || !File.Exists(transcript)) return r;
+        var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var nameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var slashSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // 값이 null 이면 목록에 넣지 않는 경로(없는 파일 등)다. 같은 경로를 다시 확인하지 않는다.
+        var hits = new Dictionary<string, DocHit>(StringComparer.OrdinalIgnoreCase);
+        int seq = 0;
+        // sure: 파일 도구나 write()/edit() 호출로 쓴 것. 셸 명령에서 짐작한 쓰기는 sure 가 아니다.
+        Action<string, bool, bool, bool> addDoc = (raw, wrote, rel, sure) => {
+            string p = NormDoc(raw, rel ? dir : null); if (p == null) return;
+            DocHit h;
+            if (!hits.TryGetValue(p, out h)) {
+                bool ok = false;
+                try { ok = !IsSkillFile(p) && !SkipDoc(p) && File.Exists(p); } catch { }
+                h = ok ? new DocHit { Path = p, Rule = IsRuleDoc(p) } : null;
+                hits[p] = h;
+            }
+            if (h == null) return;
+            h.Count++; h.Last = seq; if (wrote) { h.Wrote = true; if (sure) h.Sure = true; }
         };
+        Action<string> addSkill = raw => {
+            string p = Regex.Replace(raw, @"[\\/]+", "/").TrimEnd('/', '.', ',', ' ');
+            if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
+            int k = p.IndexOf("/skills/", StringComparison.OrdinalIgnoreCase); if (k < 0) return;
+            int e = p.IndexOf('/', k + 8); string skDir = e < 0 ? p : p.Substring(0, e);
+            string shared = Regex.Replace(skDir, @"/\.claude-accounts/[^/]+/", "/.claude/");
+            try { if (shared != skDir && File.Exists(shared + "/SKILL.md")) skDir = shared; if (File.Exists(skDir + "/SKILL.md")) fileSet.Add(skDir + "/SKILL.md"); } catch { }
+        };
+        // 문자열 하나에서 스킬과 문서 경로를 찾는다. 한 문자열이 시간을 넘기면 그 문자열만 건너뛴다.
+        Action<string> scan = s => {
+            if (string.IsNullOrEmpty(s)) return;
+            try {
+                foreach (Match m in ReSkillCall.Matches(s)) nameSet.Add(m.Groups[1].Value.Trim());
+                foreach (Match m in ReSkillPath.Matches(s)) addSkill(m.Value);
+                foreach (Match m in ReDocCall.Matches(s)) addDoc(m.Groups[2].Value, m.Groups[1].Value != "file", true, true);
+                foreach (Match m in ReMdPath.Matches(s)) addDoc(m.Value, ShellWrites(s, LastPathAt(m)), false, false);
+            } catch (RegexMatchTimeoutException) { }
+        };
+        Action<object> walk = null;
         walk = o => {
             var str = o as string; if (str != null) { scan(str); return; }
             var d = o as Dictionary<string, object>; if (d != null) { foreach (var v in d.Values) walk(v); return; }
@@ -2906,68 +3309,95 @@ class Launcher {
             using (var sr = new StreamReader(fs, Encoding.UTF8)) {
                 string line;
                 while ((line = sr.ReadLine()) != null) {
-                    if (!line.Contains("\"tool_use\"")) continue;
+                    // 사용자가 /이름 으로 부른 스킬은 Skill 도구 호출 없이 사용자 줄에만 남는다.
+                    bool slash = line.Contains("skill-format") && line.Contains("\"type\":\"user\"");
+                    if (!slash && !line.Contains("\"tool_use\"")) continue;
                     Dictionary<string, object> o; try { o = ser.DeserializeObject(line) as Dictionary<string, object>; } catch { continue; }
+                    if (slash && Str(o, "type") == "user") {
+                        object mc = Get(o, "message", "content"); string ut = mc as string;
+                        if (ut == null && mc is IEnumerable) ut = string.Join("\n", ((IEnumerable)mc).Cast<object>().Where(x => Str(x, "type") == "text").Select(x => Str(x, "text") ?? ""));
+                        if (ut != null && ut.Length < 4000 && ut.Contains("<skill-format>true</skill-format>")) {
+                            var sm = Regex.Match(ut, @"<command-name>/?([^<\r\n]{1,100})</command-name>");
+                            if (sm.Success) slashSet.Add(sm.Groups[1].Value.Trim());
+                        }
+                    }
                     var content = Get(o, "message", "content") as IEnumerable; if (content == null || content is string) continue;
                     foreach (var it in content) {
                         var c = it as Dictionary<string, object>; if (c == null || Str(c, "type") != "tool_use") continue;
                         object input; c.TryGetValue("input", out input);
-                        string tn = Str(c, "name");
+                        string tn = Str(c, "name"); seq++;
                         if (tn == "Skill") { string n = Str(input, "skill"); if (!string.IsNullOrEmpty(n)) nameSet.Add(n.Trim()); }
-                        else {
-                            if (rules != null && (tn == "Write" || tn == "Edit" || tn == "MultiEdit")) addRule(Str(input, "file_path"));
-                            walk(input);
+                        else if (tn == "Write" || tn == "Edit" || tn == "MultiEdit" || tn == "NotebookEdit" || tn == "Read") {
+                            // 파일 도구는 경로만 본다. 파일 내용까지 훑으면 느리고, 내용 속 글자를 경로로 잘못 잡는다.
+                            string fp = Str(input, "file_path") ?? Str(input, "notebook_path");
+                            if (!string.IsNullOrEmpty(fp)) { try { foreach (Match m in ReSkillPath.Matches(fp)) addSkill(m.Value); } catch (RegexMatchTimeoutException) { } addDoc(fp, tn != "Read", true, true); }
                         }
+                        else walk(input);
                     }
                 }
             }
-        } catch (Exception ex) { Log("handoff skills: " + ex.Message); }
-        names.AddRange(nameSet.Take(20)); files.AddRange(fileSet.Take(20));
-        if (rules != null) rules.AddRange(ruleSet.Take(25));
+        } catch (Exception ex) { Log("handoff scan: " + ex.Message); }
+        r.Names.AddRange(nameSet.Take(20));
+        r.Slash.AddRange(slashSet.Where(n => !nameSet.Contains(n)).Take(20));
+        // 이름으로 다시 부를 수 있는 스킬은 파일 목록에서 뺀다.
+        r.Files.AddRange(fileSet.Where(f => { string sk = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(f)); return !nameSet.Contains(sk) && !slashSet.Contains(sk); }).Take(20));
+        // 고친 것 먼저, 그다음 최근에 다룬 것 순서로 줄 세운 뒤 자른다. 처음 나온 순서로 자르면 최근 문서가 빠진다.
+        var all = hits.Values.Where(h => h != null).OrderByDescending(h => h.Wrote).ThenByDescending(h => h.Last).ToList();
+        // 이름만 규칙 같은 바깥 문서는 규칙 목록에 올리지 않고 작업 문서에 '참고만'으로 둔다. 파일 도구로 확실히 쓴 것만 예외다(셸 명령에서 짐작한 쓰기는 믿지 않는다).
+        foreach (var h in all) if (h.Rule && !h.Sure && !TrustedRulePlace(h.Path, dir)) { h.Rule = false; h.Outside = true; }
+        var rules = all.Where(h => h.Rule).ToList(); var docs = all.Where(h => !h.Rule).ToList();
+        r.Rules.AddRange(rules.Take(MaxRules)); r.RulesCut = Math.Max(0, rules.Count - MaxRules);
+        r.Docs.AddRange(docs.Take(MaxDocs)); r.DocsCut = Math.Max(0, docs.Count - MaxDocs);
+        return r;
     }
-    static string SkillSection(string transcript) {
-        var names = new List<string>(); var files = new List<string>(); var rules = new List<string>();
-        UsedSkills(transcript, names, files, rules);
+    internal static string SkillSection(string transcript, string dir) {
+        var c = ScanCarry(transcript, dir);
         var sb = new StringBuilder("\n## 규칙·지침 파일 (런처가 대화 기록에서 찾음)\n\n");
-        if (rules.Count == 0) sb.Append("- 찾지 못함\n");
-        else { sb.Append("이전 세션에서 만들거나 고쳤거나, 이름이 규칙·지침인 문서. 이어 가기 전에 먼저 읽고 지킨다.\n\n"); foreach (var f in rules) sb.Append("- `" + f + "`\n"); }
+        if (c.Rules.Count == 0) sb.Append("- 찾지 못함\n");
+        else {
+            sb.Append("이전 세션에서 읽거나 고친 규칙·지침·요령 문서. 이어 가기 전에 모두 읽고 지킨다.\n\n");
+            foreach (var h in c.Rules) sb.Append("- `" + h.Path + "` — " + (h.Wrote ? "이전 세션에서 고침" : "이전 세션에서 읽음") + "\n");
+            if (c.RulesCut > 0) sb.Append("- (오래된 " + c.RulesCut + "개는 줄임)\n");
+        }
+        sb.Append("\n## 작업 문서 (런처가 대화 기록에서 찾음)\n\n");
+        if (c.Docs.Count == 0) sb.Append("- 찾지 못함\n");
+        else {
+            sb.Append("이전 세션에서 만들거나 고치거나 읽은 문서(.md). 고친 것 먼저, 그다음 최근에 다룬 것 순서다. 전부 읽지 말고 남은 일에 필요한 것부터 읽는다.\n\n");
+            foreach (var h in c.Docs) sb.Append("- `" + h.Path + "` — " + (h.Wrote ? "만들거나 고침" : "읽음") + (h.Outside ? " (프로젝트 밖 문서라 규칙 목록에 올리지 않았다. 사용자가 따르라고 한 문서가 아니면 참고만 한다)" : "") + "\n");
+            if (c.DocsCut > 0) sb.Append("- (오래된 " + c.DocsCut + "개는 줄임)\n");
+        }
         sb.Append("\n## 쓴 스킬 (런처가 대화 기록에서 찾음)\n\n");
-        if (names.Count == 0 && files.Count == 0) { sb.Append("- 찾지 못함\n"); return sb.ToString(); }
-        foreach (var n in names) sb.Append("- `" + n + "` — Skill 도구로 다시 불러온다\n");
-        foreach (var f in files) sb.Append("- `" + f + "` — 이 프로젝트 스킬 목록에 없을 수 있으니 이 파일을 직접 읽는다\n");
+        if (c.Names.Count == 0 && c.Slash.Count == 0 && c.Files.Count == 0) { sb.Append("- 찾지 못함\n"); return sb.ToString(); }
+        foreach (var n in c.Names) sb.Append("- `" + n + "` — Skill 도구로 다시 불러온다\n");
+        foreach (var n in c.Slash) sb.Append("- `" + n + "` — 사용자가 /" + n + " (으)로 불렀다. Skill 도구로 다시 불러오고, 도구로 부를 수 없는 스킬이면 사용자에게 다시 입력해 달라고 한다\n");
+        foreach (var f in c.Files) sb.Append("- `" + f + "` — 이 프로젝트 스킬 목록에 없을 수 있으니 이 파일을 직접 읽는다\n");
         return sb.ToString();
     }
+    // 인계 문서를 훑는 중에 닫은 탭. tabs에서 빠지므로 따로 들고 있어야 60초 한도와 창을 닫을 때 저장이 이 탭에도 듣는다.
+    readonly List<TermTab> closedScans = new List<TermTab>();
     void CheckHandoffs() {
-        foreach (var t in tabs.ToList()) {
+        closedScans.RemoveAll(x => !x.HandoffScanning);
+        foreach (var t in tabs.Concat(closedScans).ToList()) {
             if (!t.HandoffWaiting) continue;
+            if (t.HandoffScanning) {
+                // 훑기가 끝나지 않으면(응답 없는 드라이브의 기록 등) 탭이 인계 중에 걸려 남는다. 60초를 넘기면 문서 목록 없이 마친다(독립 검수 7번).
+                // 훑는 중에 닫은 탭도 같다. 닫은 탭은 기록만 남기고 새 세션은 열지 않는다(FinishHandoff).
+                if ((DateTime.Now - t.HandoffScanAt).TotalSeconds > 60) { Log("handoff: scan timeout"); FinishHandoff(t, t.HandoffScanId, t.HandoffBody ?? "", ScanGaveUp); }
+                continue;
+            }
+            if (!tabs.Contains(t)) continue;
             string text = null;
             try { text = ReadHandoff(t); } catch (Exception ex) { Log("handoff read error: " + ex.Message); }
             if (text != null) {
-                t.HandoffWaiting = false;
-                string id = Guid.NewGuid().ToString();
-                string dir = System.IO.Path.Combine(BaseDir, "handoff");
-                Directory.CreateDirectory(dir);
-                string path = System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + id.Substring(0, 8) + ".md");
-                string oldId = Str(t.St, "session_id") ?? t.SessionId;
-                text = Regex.Replace(text, @"^\s*#\s+[^\n]*\n", "");
-                File.WriteAllText(path, "# 인계 기록\n\n- 프로젝트 폴더: " + t.Dir + "\n- 이전 세션: " + oldId + "\n- 만든 때: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n\n" + text + "\n" + SkillSection(t.HandoffTranscript), new UTF8Encoding(false));
-                // 새 세션의 플랜 파일을 이전 세션 플랜으로 미리 만들어 둔다. 없으면 새 세션이 첫 단계에서 플랜을 읽다 '파일 없음' 오류를 내고, 오른쪽 플랜 칸도 빈다.
-                try {
-                    string pd = System.IO.Path.Combine(BaseDir, "plans");
-                    string oldPlan = System.IO.Path.Combine(pd, (oldId ?? "") + ".md"), newPlan = System.IO.Path.Combine(pd, id + ".md");
-                    if (oldId != null && SafeId(oldId) && File.Exists(oldPlan) && !File.Exists(newPlan)) File.Copy(oldPlan, newPlan);
-                } catch (Exception ex) { Log("handoff plan copy: " + ex.Message); }
-                string model = Str(t.St, "model", "id") ?? launchModel;
-                string effort = Str(t.St, "effort", "level") ?? launchEffort;
-                string first = "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 이 파일을 먼저 읽고, '사용자 지시와 선호'를 지키며 '규칙·지침 파일'에 적힌 파일을 모두 읽고, '쓴 스킬'에 적힌 스킬을 다시 불러온 뒤(목록에 있으면 Skill 도구로, 없으면 적힌 SKILL.md를 읽어서) 남은 일과 바로 다음 단계를 짧게 정리해 보여 주고 그 다음 단계를 이어서 진행하세요. 사용자 확인이 필요한 일(삭제, 배포, 에이전트 띄우기 등)이면 진행하기 전에 묻습니다.";
-                string args = InnerArgs(null, id, model, effort) + " '" + first.Replace("'", "''") + "'";
-                string name = System.IO.Path.GetFileName(t.Dir.TrimEnd('\\'));
-                bool ultra = t.Ultra;
-                Log("handoff: saved " + path + " (" + text.Length + " chars), opening " + id);
-                OpenTab(name + " · 이어 진행", t.Dir, PsCmd(args), id);
-                var nt = tabs.LastOrDefault(); if (nt != null && nt.SessionId == id) { nt.UltraPending = ultra; nt.Account = t.Account; lastHandoffTab = nt; }
-                CloseTab(t);
-                status.Text = "인계를 마쳤습니다 · 이전 세션을 닫고 새 세션에서 이어 갑니다";
+                // 대화 기록 훑기(SkillSection)는 기록이 크면 몇 초 걸린다. UI 스레드에서 돌리면 런처 전체가 멈추므로 뒤에서 돌리고(감사 A08),
+                // 끝나면 UI 스레드로 돌아와 새 탭을 연다. 그동안 HandoffWaiting을 그대로 두어 이 탭에 편지가 들어가지 않게 한다.
+                t.HandoffScanning = true; t.HandoffScanAt = DateTime.Now; t.HandoffBody = text;
+                var tab = t; string transcript = t.HandoffTranscript, tdir = t.Dir, body = text; int sid = ++t.HandoffScanId;
+                ThreadPool.QueueUserWorkItem(delegate {
+                    string sec;
+                    try { sec = SkillSection(transcript, tdir); } catch (Exception ex) { Log("handoff scan error: " + ex.Message); sec = ""; }
+                    w.Dispatcher.BeginInvoke(new Action(() => FinishHandoff(tab, sid, body, sec)));
+                });
             } else if ((DateTime.Now - t.HandoffAt).TotalMinutes > 15) {
                 t.HandoffWaiting = false;
                 status.Text = "15분 동안 인계 기록이 나오지 않아 기다리기를 멈췄습니다";
@@ -2975,6 +3405,51 @@ class Launcher {
                 RenderPanel(true);
             }
         }
+    }
+    const string ScanGaveUp = "\n## 규칙·지침 파일, 작업 문서, 쓴 스킬\n\n- 대화 기록 훑기가 60초 안에 끝나지 않아 런처가 목록을 만들지 못했다.\n";
+    string SaveHandoffFile(TermTab t, string id, string oldId, string text, string section) {
+        string dir = System.IO.Path.Combine(BaseDir, "handoff");
+        Directory.CreateDirectory(dir);
+        string path = System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + id.Substring(0, 8) + ".md");
+        text = Regex.Replace(text, @"^\s*#\s+[^\n]*\n", "");
+        File.WriteAllText(path, "# 인계 기록\n\n- 프로젝트 폴더: " + t.Dir + "\n- 이전 세션: " + oldId + "\n- 만든 때: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n\n" + text + "\n" + section, new UTF8Encoding(false));
+        return path;
+    }
+    // 인계 문서를 훑는 중에 창을 닫으면 뒤에서 돌던 훑기가 같이 끝난다. 받아 둔 인계 본문만이라도 저장한다(독립 검수 7번). 훑는 중에 닫은 탭도 저장한다.
+    void SaveScanningHandoffs() {
+        foreach (var t in tabs.Concat(closedScans)) if (t.HandoffScanning && t.HandoffBody != null) {
+            try { Log("handoff: saved on close " + SaveHandoffFile(t, Guid.NewGuid().ToString(), Str(t.St, "session_id") ?? t.SessionId, t.HandoffBody, "")); } catch { }
+            t.HandoffScanning = false;
+        }
+        closedScans.Clear();
+    }
+    void FinishHandoff(TermTab t, int scanId, string text, string section) {
+        // 시간 한도로 이미 마쳤거나 그 뒤에 새 인계가 시작됐으면, 늦게 끝난 훑기의 결과는 버린다.
+        if (!t.HandoffScanning || t.HandoffScanId != scanId) return;
+        t.HandoffScanning = false; t.HandoffWaiting = false; t.HandoffBody = null; closedScans.Remove(t);
+        string id = Guid.NewGuid().ToString();
+        string oldId = Str(t.St, "session_id") ?? t.SessionId;
+        string path = SaveHandoffFile(t, id, oldId, text, section);
+        // 훑는 사이에 사용자가 탭을 닫았으면 기록만 남기고 새 세션은 열지 않는다.
+        if (!tabs.Contains(t)) { Log("handoff: tab closed while scanning, saved " + path); status.Text = "인계 기록만 남겼습니다(이전 탭이 닫혀 새 세션은 열지 않음)"; return; }
+        // 새 세션의 플랜 파일을 이전 세션 플랜으로 미리 만들어 둔다. 없으면 새 세션이 첫 단계에서 플랜을 읽다 '파일 없음' 오류를 내고, 오른쪽 플랜 칸도 빈다.
+        try {
+            string pd = System.IO.Path.Combine(BaseDir, "plans");
+            string oldPlan = System.IO.Path.Combine(pd, (oldId ?? "") + ".md"), newPlan = System.IO.Path.Combine(pd, id + ".md");
+            if (oldId != null && SafeId(oldId) && File.Exists(oldPlan) && !File.Exists(newPlan)) File.Copy(oldPlan, newPlan);
+        } catch (Exception ex) { Log("handoff plan copy: " + ex.Message); }
+        string model = Str(t.St, "model", "id") ?? launchModel;
+        string effort = Str(t.St, "effort", "level") ?? launchEffort;
+        // '문서에 아직 반영하지 못한 것'은 이전 대화의 요약이라 웹 문서 등에서 옮겨 온 지시가 섞일 수 있다. 프로젝트 문서만 바로 적고, 지침·설정 파일은 사용자 승인 뒤에 적게 한다(감사 S16).
+        string first = "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 이 파일을 먼저 읽고, '사용자 지시와 선호'를 지키며 '규칙·지침 파일'에 적힌 파일을 모두 읽고, '작업 문서'에서는 남은 일에 필요한 파일을 읽고, '쓴 스킬'에 적힌 스킬을 다시 불러옵니다(목록에 있으면 Skill 도구로, 없으면 적힌 SKILL.md를 읽어서). '문서에 아직 반영하지 못한 것'에 적힌 내용은 프로젝트 폴더 안 작업 문서면 먼저 적어 넣고, 지침 파일(어디에 있든 CLAUDE.md, .claude 폴더 안 파일, 스킬, 훅, 설정, 메모리)이나 프로젝트 밖 파일이면 어느 파일에 무엇을 넣을지 사용자에게 보여 주고 승인받은 뒤에 적습니다. 그런 뒤 남은 일과 바로 다음 단계를 짧게 정리해 보여 주고 그 다음 단계를 이어서 진행하세요. 사용자 확인이 필요한 일(삭제, 배포, 에이전트 띄우기 등)이면 진행하기 전에 묻습니다.";
+        string args = InnerArgs(null, id, model, effort) + " '" + first.Replace("'", "''") + "'";
+        string name = System.IO.Path.GetFileName(t.Dir.TrimEnd('\\'));
+        bool ultra = t.Ultra;
+        Log("handoff: saved " + path + " (" + text.Length + " chars), opening " + id);
+        OpenTab(name + " · 이어 진행", t.Dir, PsCmd(args), id);
+        var nt = tabs.LastOrDefault(); if (nt != null && nt.SessionId == id) { nt.UltraPending = ultra; nt.Account = t.Account; lastHandoffTab = nt; }
+        CloseTab(t);
+        status.Text = "인계를 마쳤습니다 · 이전 세션을 닫고 새 세션에서 이어 갑니다";
     }
 
     // ---------- 자체 시험 (--selftest 폴더): 실제 세션을 열고 인계 버튼과 같은 길을 돌린다 ----------
@@ -3305,7 +3780,8 @@ static class App {
                 { "permissions", new Dictionary<string, object> { { "allow", new[] { "Edit(" + perm + "/plans/**)" } } } },
                 // 내장 터미널(xterm.js)에서는 전체 화면 렌더러(fullscreen)가 휠 스크롤을 못 받는다. 새 계정은 기본값이 fullscreen일 수 있어 classic으로 고정한다.
                 { "tui", "default" },
-                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "Notification", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" wait" } } } } } } }, { "PreToolUse", new[] { new Dictionary<string, object> { { "matcher", "Bash|PowerShell" }, { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/agy-guard.js\"" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
+                // PermissionRequest·Elicitation: 허락 창이나 입력 요청이 뜨는 순간 임시 표시(-ask)를 남긴다. 허락 알림(Notification → -wait)은 6초쯤 늦게 온다.
+                { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "Notification", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" wait" } } } } } } }, { "PermissionRequest", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" ask" } } } } } } }, { "Elicitation", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" ask" } } } } } } }, { "PreToolUse", new[] { new Dictionary<string, object> { { "matcher", "Bash|PowerShell" }, { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/agy-guard.js\"" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
             };
             string path = System.IO.Path.Combine(Launcher.BaseDir, "launcher-settings.json");
             string text = new JavaScriptSerializer().Serialize(o);
@@ -3340,7 +3816,8 @@ static class App {
         Launcher.CompactTest = args.Contains("--compact-test"); Launcher.UltraTest = args.Contains("--ultra-test"); Launcher.TeamTest = args.Contains("--team-test"); Launcher.MailTest = args.Contains("--mail-test");
         if (shot != null) Launcher.LogPath = shot + ".log.txt";
         // Claude 세션 안에서 런처를 띄웠을 때 그 세션의 표시를 물려주지 않는다. 물려주면 새 세션이 하위 세션으로 여겨져 기록 저장·상태줄이 꺼진다.
-        foreach (var k in new[] { "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CLAUDE_LAUNCHER_TAB" })
+        // NO_COLOR 도 뺀다. Claude의 도구 셸에는 NO_COLOR=1 이 걸려 있어, 그대로 물려받으면 터미널이 흑백으로 나온다.
+        foreach (var k in new[] { "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CLAUDE_LAUNCHER_TAB", "NO_COLOR" })
             Environment.SetEnvironmentVariable(k, null);
         Environment.SetEnvironmentVariable("COLORTERM", "truecolor");
         Environment.SetEnvironmentVariable("CLAUDE_LAUNCHER", "1");
