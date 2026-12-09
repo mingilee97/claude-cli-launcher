@@ -40,7 +40,7 @@ if (-not (Test-Path $ico)) { $ico = Join-Path $root 'assets\app.ico' }
 # 3) 컴파일
 $refs = @(
     (Join-Path $fw 'WPF\PresentationCore.dll'), (Join-Path $fw 'WPF\PresentationFramework.dll'), (Join-Path $fw 'WPF\WindowsBase.dll'),
-    (Join-Path $fw 'System.Xaml.dll'), (Join-Path $fw 'System.Web.Extensions.dll'),
+    (Join-Path $fw 'System.Xaml.dll'), (Join-Path $fw 'System.Web.Extensions.dll'), (Join-Path $fw 'System.Management.dll'),
     (Join-Path $OutDir 'Microsoft.Web.WebView2.Core.dll'), (Join-Path $OutDir 'Microsoft.Web.WebView2.Wpf.dll')
 ) | ForEach-Object { "/r:$_" }
 $b = Join-Path $root 'build'
