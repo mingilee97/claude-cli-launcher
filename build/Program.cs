@@ -2788,10 +2788,12 @@ class Launcher {
     // 도구를 쓰지 않으므로 권한 확인 창이 뜨지 않고, Jira나 .handoff 설정도 필요 없다.
     string HandoffPrompt() {
         var sb = new StringBuilder("[런처 인계] 이 세션을 닫고 새 세션에서 이어 갑니다. 도구는 쓰지 말고, 이 대화를 못 본 새 세션이 바로 이어 갈 수 있는 인계 기록을 한국어 마크다운으로 답하세요. 첫 줄은 <<<HANDOFF, 마지막 줄은 HANDOFF>>> 로 감쌉니다. 맨 위 제목(#)은 쓰지 말고, 아래 항목마다 같은 이름의 소제목(##)을 답니다.");
-        foreach (var it in COMPACT_ITEMS) if (compactItems.Contains(it[0])) sb.Append(" ## " + it[1] + ": " + it[2]);
+        // 인계는 한 번 쓰고 끝나므로 압축 설정과 상관없이 모든 항목을 쓴다. 특히 '사용자 지시와 선호'가 빠지면 새 세션이 정한 규칙을 잊는다.
+        foreach (var it in COMPACT_ITEMS) sb.Append(" ## " + it[1] + ": " + it[2]);
+        sb.Append(" ## 규칙·지침 파일: 이 대화에서 사용자와 정한 규칙을 담은 파일(프로젝트 안 rules.md, 지침 문서 등)의 전체 경로와 무엇을 정한 파일인지. 대화로만 정하고 파일에 없는 규칙은 '사용자 지시와 선호'에 원문에 가깝게 빠짐없이 적는다.");
         if (!string.IsNullOrWhiteSpace(compactCustom)) sb.Append(" ## 따로 정한 것: " + compactCustom.Trim().Replace("\r", " ").Replace("\n", " "));
         sb.Append(" ## 쓴 스킬: 이 대화에서 불러 쓰거나 파일로 직접 읽어 쓴 스킬 이름과 어디에 썼는지. 스킬 목록에 없어 파일로 읽은 스킬은 SKILL.md 전체 경로를 적는다. 없으면 없음.");
-        sb.Append(" 현재 진행 작업은 비워 두지 말고, 플랜의 [진행] 단계나 마지막 사용자 요청에서 찾아 적습니다. CLAUDE.md 같은 지침 파일 내용은 새 세션도 자동으로 읽으므로 다시 적지 않습니다. 확인하지 못한 것은 확인 안 됨이라고 적습니다.");
+        sb.Append(" 현재 진행 작업은 비워 두지 말고, 플랜의 [진행] 단계나 마지막 사용자 요청에서 찾아 적습니다. CLAUDE.md(전역·프로젝트 맨 위)와 메모리는 새 세션도 자동으로 읽으므로 내용을 다시 적지 않지만, 그 밖의 규칙 파일은 경로를 꼭 적습니다. 확인하지 못한 것은 확인 안 됨이라고 적습니다.");
         return sb.ToString();
     }
     const string HandoffPromptOld = "[런처 인계] 이 세션을 닫고 새 세션에서 이어 갑니다. 도구는 쓰지 말고, 이 대화를 못 본 새 세션이 바로 이어 갈 수 있는 인계 기록을 한국어 마크다운으로 답하세요. 첫 줄은 <<<HANDOFF, 마지막 줄은 HANDOFF>>> 로 감쌉니다. 담을 것: 1) 목표와 사용자 요구 2) 끝낸 일 3) 남은 일과 바로 다음 단계 4) 중요한 결정과 그 이유 5) 바꾼 파일(절대 경로) 6) 주의할 점과 사용자 선호. 확인하지 못한 것은 확인 안 됨이라고 적습니다.";
@@ -2861,16 +2863,30 @@ class Launcher {
         return null;
     }
     // 이전 세션 대화 기록(jsonl)에서 쓴 스킬을 찾는다. names: Skill 도구로 부른 스킬 이름, files: 직접 읽은 SKILL.md(목록에 없는 스킬일 수 있음).
-    public static void UsedSkills(string transcript, List<string> names, List<string> files) {
+    // rules: 이 대화에서 만들거나 고친 .md 파일과, 이름이 규칙·지침처럼 보이는 .md 파일(새 세션이 먼저 읽어야 할 것).
+    public static void UsedSkills(string transcript, List<string> names, List<string> files, List<string> rules = null) {
         if (string.IsNullOrEmpty(transcript) || !File.Exists(transcript)) return;
         var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         var nameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ruleSet = new List<string>();
+        Action<string> addRule = p => {
+            if (string.IsNullOrEmpty(p)) return;
+            p = p.Trim().Replace('\\', '/');
+            if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
+            if (!Regex.IsMatch(p, "^[A-Za-z]:/") || !p.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) return;
+            // 새 세션이 저절로 읽는 전역 지침·메모리, 런처 플랜·인계 파일, 임시 폴더는 뺀다.
+            if (Regex.IsMatch(p, @"/(\.claude|\.claude-accounts)/|/claude-cli-launcher[^/]*/(plans|handoff)/|/AppData/Local/Temp/|/skills/", RegexOptions.IgnoreCase)) return;
+            if (!ruleSet.Any(x => x.Equals(p, StringComparison.OrdinalIgnoreCase)) && File.Exists(p)) ruleSet.Add(p);
+        };
+        var reRuleName = new Regex(@"(?:[A-Za-z]:[\\/]|/[a-zA-Z]/)[^""'`\r\n<>|*?\[\]{}()]*?[\\/][^\\/""'`\r\n<>|*?\[\]{}()]*(?:rule|규칙|지침|가이드|guide|guideline|CLAUDE|AGENTS|convention|style)[^\\/""'`\r\n<>|*?\[\]{}()]*\.md", RegexOptions.IgnoreCase);
+        var reWriteCall = new Regex(@"\b(?:write|edit)\(\s*[""'`]([^""'`]+?\.md)[""'`]");
         var reCall = new Regex(@"tools\.Skill\(\s*\{\s*skill\s*:\s*[""'`]([^""'`]+)");
         var reFile = new Regex(@"(?:[A-Za-z]:[\\/]|/[a-zA-Z]/)[^""'`\r\n<>|*?\[\]{}()]*?[\\/]skills[\\/][^\\/""'`\r\n<>|*?\[\]{}()]+");
         Action<string> scan = null;
         Action<object> walk = null;
         scan = s => {
             foreach (Match m in reCall.Matches(s)) nameSet.Add(m.Groups[1].Value.Trim());
+            if (rules != null) { foreach (Match m in reWriteCall.Matches(s)) addRule(m.Groups[1].Value); foreach (Match m in reRuleName.Matches(s)) addRule(m.Value); }
             foreach (Match m in reFile.Matches(s)) {
                 string p = m.Value.Replace('\\', '/').TrimEnd('/', '.', ',', ' ');
                 if (Regex.IsMatch(p, "^/[a-zA-Z]/")) p = char.ToUpperInvariant(p[1]) + ":" + p.Substring(2);
@@ -2896,18 +2912,26 @@ class Launcher {
                     foreach (var it in content) {
                         var c = it as Dictionary<string, object>; if (c == null || Str(c, "type") != "tool_use") continue;
                         object input; c.TryGetValue("input", out input);
-                        if (Str(c, "name") == "Skill") { string n = Str(input, "skill"); if (!string.IsNullOrEmpty(n)) nameSet.Add(n.Trim()); }
-                        else walk(input);
+                        string tn = Str(c, "name");
+                        if (tn == "Skill") { string n = Str(input, "skill"); if (!string.IsNullOrEmpty(n)) nameSet.Add(n.Trim()); }
+                        else {
+                            if (rules != null && (tn == "Write" || tn == "Edit" || tn == "MultiEdit")) addRule(Str(input, "file_path"));
+                            walk(input);
+                        }
                     }
                 }
             }
         } catch (Exception ex) { Log("handoff skills: " + ex.Message); }
         names.AddRange(nameSet.Take(20)); files.AddRange(fileSet.Take(20));
+        if (rules != null) rules.AddRange(ruleSet.Take(25));
     }
     static string SkillSection(string transcript) {
-        var names = new List<string>(); var files = new List<string>();
-        UsedSkills(transcript, names, files);
-        var sb = new StringBuilder("\n## 쓴 스킬 (런처가 대화 기록에서 찾음)\n\n");
+        var names = new List<string>(); var files = new List<string>(); var rules = new List<string>();
+        UsedSkills(transcript, names, files, rules);
+        var sb = new StringBuilder("\n## 규칙·지침 파일 (런처가 대화 기록에서 찾음)\n\n");
+        if (rules.Count == 0) sb.Append("- 찾지 못함\n");
+        else { sb.Append("이전 세션에서 만들거나 고쳤거나, 이름이 규칙·지침인 문서. 이어 가기 전에 먼저 읽고 지킨다.\n\n"); foreach (var f in rules) sb.Append("- `" + f + "`\n"); }
+        sb.Append("\n## 쓴 스킬 (런처가 대화 기록에서 찾음)\n\n");
         if (names.Count == 0 && files.Count == 0) { sb.Append("- 찾지 못함\n"); return sb.ToString(); }
         foreach (var n in names) sb.Append("- `" + n + "` — Skill 도구로 다시 불러온다\n");
         foreach (var f in files) sb.Append("- `" + f + "` — 이 프로젝트 스킬 목록에 없을 수 있으니 이 파일을 직접 읽는다\n");
@@ -2935,7 +2959,7 @@ class Launcher {
                 } catch (Exception ex) { Log("handoff plan copy: " + ex.Message); }
                 string model = Str(t.St, "model", "id") ?? launchModel;
                 string effort = Str(t.St, "effort", "level") ?? launchEffort;
-                string first = "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 이 파일을 먼저 읽고, '쓴 스킬'에 적힌 스킬을 다시 불러온 뒤(목록에 있으면 Skill 도구로, 없으면 적힌 SKILL.md를 읽어서) 남은 일과 바로 다음 단계를 짧게 정리해 보여 주고 그 다음 단계를 이어서 진행하세요. 사용자 확인이 필요한 일(삭제, 배포, 에이전트 띄우기 등)이면 진행하기 전에 묻습니다.";
+                string first = "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 이 파일을 먼저 읽고, '사용자 지시와 선호'를 지키며 '규칙·지침 파일'에 적힌 파일을 모두 읽고, '쓴 스킬'에 적힌 스킬을 다시 불러온 뒤(목록에 있으면 Skill 도구로, 없으면 적힌 SKILL.md를 읽어서) 남은 일과 바로 다음 단계를 짧게 정리해 보여 주고 그 다음 단계를 이어서 진행하세요. 사용자 확인이 필요한 일(삭제, 배포, 에이전트 띄우기 등)이면 진행하기 전에 묻습니다.";
                 string args = InnerArgs(null, id, model, effort) + " '" + first.Replace("'", "''") + "'";
                 string name = System.IO.Path.GetFileName(t.Dir.TrimEnd('\\'));
                 bool ultra = t.Ultra;
