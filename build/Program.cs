@@ -441,6 +441,46 @@ public class GuideVM { public Thickness M { get; set; } public double W { get; s
 public class SessVM { public Session S { get; set; } public string Title { get; set; } public string When { get; set; } public string Sub { get; set; } public string Worktree { get; set; } public Visibility WtVis { get; set; }
     public string Group { get; set; } public string Wt { get; set; } public Visibility WtNameVis { get; set; } public Visibility RowVis { get; set; } }
 
+// ---------- 그래픽 수준: 약한 그래픽카드에서는 번짐·그림자를 빼고 애니메이션 장수를 줄인다 ----------
+// launcher-config.json 의 "graphics": "lite"(가볍게) | "full"(전부) | "auto"(기본: 그래픽카드를 보고 정함).
+// auto 는 WPF 렌더링 등급이 2 미만이거나 그래픽 메모리가 2GB 이하이면 가볍게 한다.
+static class Gfx {
+    public static bool Lite;
+    public static string Why = "";
+    public static void Detect() {
+        string mode = "auto";
+        try {
+            string cfg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launcher-config.json");
+            if (File.Exists(cfg)) {
+                var o = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(cfg, Encoding.UTF8)) as Dictionary<string, object>;
+                object g; if (o != null && o.TryGetValue("graphics", out g) && g is string) mode = ((string)g).Trim().ToLowerInvariant();
+            }
+        } catch { }
+        if (mode == "full") { Why = "설정: full"; return; }
+        if (mode == "lite") { Lite = true; Why = "설정: lite"; return; }
+        if ((RenderCapability.Tier >> 16) < 2) { Lite = true; Why = "렌더링 등급 " + (RenderCapability.Tier >> 16); return; }
+        try {
+            ulong max = 0; string name = "";
+            using (var s = new System.Management.ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController"))
+                foreach (System.Management.ManagementObject m in s.Get()) {
+                    object v = m["AdapterRAM"]; if (v == null) continue;
+                    ulong r = Convert.ToUInt64(v); if (r > max) { max = r; name = Convert.ToString(m["Name"]); }
+                }
+            if (max > 0 && max <= (2UL << 30)) { Lite = true; Why = name + " " + (max >> 20) + "MB"; }
+        } catch { }
+    }
+    // 가벼운 모드: 모든 애니메이션 기본 장수를 초당 20장으로, XAML의 번짐·그림자 효과는 빼고, 바탕은 불투명하게.
+    public static void Apply() {
+        if (!Lite) return;
+        Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata { DefaultValue = 20 });
+    }
+    public static string Xaml(string x) {
+        if (!Lite) return x;
+        x = Regex.Replace(x, @"<Border\.Effect>.*?</Border\.Effect>", "", RegexOptions.Singleline);
+        return x.Replace("<Border Background=\"#A6121216\"/>", "<Border Background=\"#FF0D0D10\"/>");
+    }
+}
+
 class Launcher {
     Window w; ListBox lbProj, lbSess; TextBox search, newName; TextBlock hint, txtProj, txtProjSub, status, emptyText, newErr; FrameworkElement empty, newBox; Grid content, termHost;
     Button btnOpen, btnNew, btnFolder, btnRefresh, btnMax, btnNewProj, btnGem;
@@ -1414,12 +1454,14 @@ class Launcher {
             var mi = new MenuItem { Header = (a ?? "기본 계정") + "  ·  " + (inn ? (em ?? "로그인됨") : "로그인 필요 (열면 로그인 창)"), Tag = launchAccount == a ? "\xE73E" : "" };
             mi.Click += delegate {
                 launchAccount = v; SaveAccount(); UpdateChips();
+                // 로그인 안 된 계정을 고르면 바로 로그인 창을 띄운다. 로그인을 건너뛰어도 계정은 남아 다음에 다시 고를 수 있다.
+                if (v != null && !AccountLoggedIn(v)) { OpenLogin(v); return; }
                 status.Text = (v ?? "기본 계정") + "(으)로 새 탭을 엽니다. 이미 열린 탭은 그대로입니다.";
             };
             cm.Items.Add(mi);
         }
         cm.Items.Add(new Separator { Background = B("#22FFFFFF"), Margin = new Thickness(6, 4, 6, 4), Height = 1 });
-        var add = new MenuItem { Header = "계정 추가 (바로 로그인 창)", Tag = "\xE710" };
+        var add = new MenuItem { Header = Accounts().Any(a => !AccountLoggedIn(a)) ? "계정 추가 (로그인 안 된 계정으로 로그인 창)" : "계정 추가 (바로 로그인 창)", Tag = "\xE710" };
         add.Click += delegate { AddAccount(); };
         cm.Items.Add(add);
         var others = Accounts();
@@ -1436,7 +1478,11 @@ class Launcher {
         cm.IsOpen = true;
     }
     void AddAccount() {
-        var have = Accounts(); int n = 2; while (have.Contains("계정" + n)) n++;
+        var have = Accounts();
+        // 전에 만들고 로그인을 마치지 않은 계정이 있으면 새로 만들지 않고 그 계정으로 다시 로그인한다.
+        string idle = have.FirstOrDefault(a => !AccountLoggedIn(a));
+        if (idle != null) { launchAccount = idle; SaveAccount(); UpdateChips(); OpenLogin(idle); return; }
+        int n = 2; while (have.Contains("계정" + n)) n++;
         string name = "계정" + n;
         bool ok; string msg = RunAccounts("add " + name, out ok);
         if (!ok) { MessageBox.Show(w, "계정 폴더를 만들지 못했습니다.\n" + msg, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
@@ -2068,12 +2114,14 @@ class Launcher {
             var rot2 = new RotateTransform(0, 0.5, 0.5); edge.RelativeTransform = rot2;
             ultraGlow.BorderBrush = glow; ultraEdge.BorderBrush = edge;
             var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(20)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(spin, 30);
+            Timeline.SetDesiredFrameRate(spin, Gfx.Lite ? 10 : 30);
             rot.BeginAnimation(RotateTransform.AngleProperty, spin);
             rot2.BeginAnimation(RotateTransform.AngleProperty, spin);
             var pulse = new DoubleAnimation(0.2, 0.4, TimeSpan.FromSeconds(5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
             Timeline.SetDesiredFrameRate(pulse, 30);
-            ultraGlow.BeginAnimation(UIElement.OpacityProperty, pulse);
+            // 가벼운 모드에서는 번짐 테두리(BlurEffect)를 끄고 얇은 무지개 테두리만 남긴다.
+            if (Gfx.Lite) ultraGlow.Visibility = Visibility.Collapsed;
+            else ultraGlow.BeginAnimation(UIElement.OpacityProperty, pulse);
             ultraEdge.Opacity = 0.85;
         } else {
             ultraGlow.BeginAnimation(UIElement.OpacityProperty, null);
@@ -2251,7 +2299,7 @@ class Launcher {
         if ((DateTime.Now - compactClosedAt).TotalMilliseconds < 400) return;
         var sel = new List<string>(compactItems); int win = compactWindow;
         var root = new Border { Width = 400, CornerRadius = new CornerRadius(16), Background = B("#F21E1E24"), BorderBrush = (Brush)R("GlassEdge"), BorderThickness = new Thickness(1), Padding = new Thickness(18, 16, 18, 16),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.45, Color = Colors.Black } };
+            Effect = Gfx.Lite ? null : new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.45, Color = Colors.Black } };
         var sp = new StackPanel(); root.Child = sp;
         sp.Children.Add(T("세션 압축 설정", 14, (Brush)R("Ink"), true));
         sp.Children.Add(new TextBlock { Text = "대화가 길어지면 Claude가 앞부분을 요약해 줄입니다. 언제 줄일지와, 줄인 뒤에도 꼭 남길 내용을 정합니다.", FontSize = 11.5, Foreground = (Brush)R("Faint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 14) });
@@ -2777,7 +2825,7 @@ class Launcher {
     public static string LogPath;
     static string LastTerm(TermTab t) { try { var p = LogPath + ".term" + t.Id + ".txt"; return File.Exists(p) ? File.ReadAllText(p) : ""; } catch { return ""; } }
     TermTab lastHandoffTab;
-    static void Log(string s) { if (LogPath != null) try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); } catch { } }
+    internal static void Log(string s) { if (LogPath != null) try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); } catch { } }
     public static bool CompactTest, UltraTest, TeamTest, MailTest;
     // 세션 간 편지 시험: 클로드 탭과 제미나이(agy) 탭을 열고, 클로드가 제미나이에 묻고 제미나이가 답하는 데까지 본다.
     void MailSelfTest(string dir) {
@@ -3098,6 +3146,8 @@ static class App {
             var o = new Dictionary<string, object> {
                 { "statusLine", new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\"" }, { "refreshInterval", 2 } } },
                 { "permissions", new Dictionary<string, object> { { "allow", new[] { "Edit(" + perm + "/plans/**)" } } } },
+                // 내장 터미널(xterm.js)에서는 전체 화면 렌더러(fullscreen)가 휠 스크롤을 못 받는다. 새 계정은 기본값이 fullscreen일 수 있어 classic으로 고정한다.
+                { "tui", "default" },
                 { "hooks", new Dictionary<string, object> { { "UserPromptSubmit", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" busy" } } } } } } }, { "Stop", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/status-tee.js\" idle" } } } } } } }, { "PreToolUse", new[] { new Dictionary<string, object> { { "matcher", "Bash|PowerShell" }, { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/agy-guard.js\"" } } } } } } }, { "SessionStart", new[] { new Dictionary<string, object> { { "hooks", new[] { new Dictionary<string, object> { { "type", "command" }, { "command", "node \"" + b + "/lmsg.js\" intro" } } } } } } } } }
             };
             string path = System.IO.Path.Combine(Launcher.BaseDir, "launcher-settings.json");
@@ -3120,7 +3170,7 @@ static class App {
         } catch { }
     }
     static object Load(string name) {
-        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) return XamlReader.Load(s);
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) using (var r = new StreamReader(s, Encoding.UTF8)) return XamlReader.Parse(Gfx.Xaml(r.ReadToEnd()));
     }
     [STAThread]
     static void Main(string[] args) {
@@ -3143,6 +3193,7 @@ static class App {
         if (shot == null) PendingMove.Run();
         try { Directory.CreateDirectory(Scanner.Root); } catch { }
         WriteClaudeSettings();
+        Gfx.Detect(); Gfx.Apply();
         var app = new Application();
         app.DispatcherUnhandledException += (s, e) => {
             if (shot != null) File.AppendAllText(shot + ".err.txt", e.Exception.ToString() + "\n");
@@ -3153,6 +3204,7 @@ static class App {
             app.Resources = (ResourceDictionary)Load("res.xaml");
             var w = (Window)Load("main.xaml");
             var l = new Launcher(w, shot, demo);
+            Launcher.Log("그래픽: " + (Gfx.Lite ? "가볍게" : "전부") + (Gfx.Why.Length > 0 ? " (" + Gfx.Why + ")" : ""));
             int pji = Array.IndexOf(args, "--proj"); if (pji >= 0 && pji + 1 < args.Length) l.PreSelect(args[pji + 1]);
             int nwi = Array.IndexOf(args, "--width"); if (nwi >= 0 && nwi + 1 < args.Length) w.Width = double.Parse(args[nwi + 1]);
             w.Loaded += delegate {
