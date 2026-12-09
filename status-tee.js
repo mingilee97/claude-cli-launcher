@@ -11,7 +11,15 @@ if (mode === "busy" || mode === "idle") {
     const f = path.join(statusDir, tabKey + "-busy");
     if (mode === "busy") fs.writeFileSync(f, String(Date.now())); else fs.rmSync(f, { force: true });
     fs.rmSync(path.join(statusDir, tabKey + "-wait"), { force: true });
+    fs.rmSync(path.join(statusDir, tabKey + "-ask"), { force: true });
   } catch {}
+  process.exit(0);
+}
+// 허락 창이나 입력 요청이 뜨는 순간(PermissionRequest, Elicitation 훅)에 임시 표시(-ask)를 남긴다.
+// 허락 알림(아래 wait)은 창이 뜨고 6초쯤 뒤에야 오므로, 그 사이에 런처가 이 탭에 글자를 넣지 않게 한다.
+// 아무것도 출력하지 않고 0으로 끝나므로 허락 결정에는 끼어들지 않는다.
+if (mode === "ask") {
+  try { fs.mkdirSync(statusDir, { recursive: true }); fs.writeFileSync(path.join(statusDir, tabKey + "-ask"), String(Date.now())); } catch {}
   process.exit(0);
 }
 // 알림 훅(wait): Claude가 도구 사용 허락이나 질문 답을 기다릴 때만 '확인 필요' 표시를 남긴다.

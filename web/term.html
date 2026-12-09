@@ -21,6 +21,8 @@ const T = (window.Terminal && window.Terminal.Terminal) || window.Terminal;
 const Fit = window.FitAddon.FitAddon, Uni = window.Unicode11Addon.Unicode11Addon;
 const terms = {}; let active = null;
 const post = m => window.chrome.webview.postMessage(m);
+// 붙여넣을 글에서 ESC 등 제어 문자를 지운다(탭·줄바꿈은 둔다). ESC[201~ 가 섞여 있으면 붙여넣기 구간이 일찍 끝나 뒤쪽 글이 친 키로 실행된다(감사 A04).
+const cleanPaste = s => String(s || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
 const theme = {
   background: 'rgba(0,0,0,0)', foreground: '#ECEBE7', cursor: '#E58B66', cursorAccent: '#1A1A1E',
   selectionBackground: 'rgba(229,139,102,0.35)',
@@ -63,8 +65,15 @@ function create(id) {
   el.addEventListener('contextmenu', ev => {
     ev.preventDefault();
     if (term.hasSelection()) { navigator.clipboard.writeText(term.getSelection()); term.clearSelection(); }
-    else navigator.clipboard.readText().then(t => { if (t) term.paste(t); }).catch(() => {});
+    else navigator.clipboard.readText().then(t => { t = cleanPaste(t); if (t) term.paste(t); }).catch(() => {});
   });
+  // Ctrl+V(브라우저 붙여넣기)도 xterm이 받기 전에 캡처 단계에서 가로채 같은 정리를 거친다.
+  el.addEventListener('paste', ev => {
+    const t = ev.clipboardData ? ev.clipboardData.getData('text/plain') : '';
+    if (!t) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const c = cleanPaste(t); if (c) term.paste(c);
+  }, true);
   terms[id] = { id, term, fit, el, cols: 0, rows: 0 };
 }
 function show(id) {
