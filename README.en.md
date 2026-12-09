@@ -16,13 +16,14 @@ Once you've used Claude Code for a while you end up with dozens of sessions, and
 
 ![Built-in terminal](docs/screenshot-terminal.png)
 
-<sub>The "Plan" and "Agents" panels on the right are filled by the korean-hud mod, which the installer sets up for you (see Notes).</sub>
+<sub>The plan and the agents below it in the right panel are filled by the korean-hud mod, which the installer sets up for you (see Notes).</sub>
 
 ## Features
 
 - Projects and sessions under one root folder (default: `Desktop\Claude`), with search by title or first prompt
 - Resume a session or start a new one, in a built-in terminal tab (xterm.js + WebView2) or Windows Terminal
 - Pick the model and reasoning effort before opening
+- Plan and agents in one right-hand panel: scroll below the plan to see the agent team (model by color, effort from blue for low to magenta for max)
 - 5-hour / 7-day usage limits, context usage and cost in the bottom bar
 - Auto-compact threshold setting
 - Handoff: summarize the current session and continue in a fresh one (saved in `handoff\`)
@@ -77,14 +78,14 @@ Pick an account from the account chip in the bottom bar, and new tabs open signe
 - Each account uses `%USERPROFILE%\.claude-accounts\<name>` as its `CLAUDE_CONFIG_DIR`. The login, input history and usage limits stay separate per account.
 - Folders such as `projects` (sessions and memory), `skills`, `mods`, `hooks` and `plugins` are junctions to the main `~/.claude`.
 - `settings.json`, `CLAUDE.md` and `keybindings.json` are synced each time a tab opens, with the newer copy winning.
-- "Add account" in the chip opens a new tab where you run `/login`. From the command line, use `node accounts.js add|list|sync|run|remove <name>`.
+- "Add account" in the chip, or picking an account that is not signed in, opens a login tab that signs in through the browser. New tabs switch to that account only once the login finishes; if you decline or close that tab (Ctrl+C works too), the account stays as it was. From the command line, use `node accounts.js add|list|sync|run|remove <name>`.
 
 ## Notes
 
 - Runs with normal privileges by default. Build with `.\build.ps1 -Admin` (or `install.ps1 -Admin`) if you need sessions to run elevated.
 - Runtime data (`status\`, `cache\`, `handoff\`, `plans\`, `webdata*\`) is created next to the exe and is git-ignored.
-- The "Plan" and "Agents" panels are fed by a Claude Code mod (korean-hud). `install.ps1` downloads it to `~/.claude/mods` (or updates it if it is already there), and the launcher attaches it to the sessions it opens. Your `settings.json` is left untouched.
-  - The mod repo (`mingilee97/claude-code-mods`) is private. If you cannot access it, the installer prints a warning and only those two panels stay empty; everything else works.
+- The plan and agents in the right panel are fed by a Claude Code mod (korean-hud). `install.ps1` downloads it to `~/.claude/mods` (or updates it if it is already there), and the launcher attaches it to the sessions it opens. Your `settings.json` is left untouched.
+  - The mod repo (`mingilee97/claude-code-mods`) is private. If you cannot access it, the installer prints a warning and only the plan and agents stay empty; everything else works.
   - The Releases zip does not include the mod. To get it, clone this repo and run `setup.cmd`.
 - Inside launcher sessions, commands that kill agy (Gemini) by name, such as `taskkill /IM agy.exe`, are blocked, because that also kills every open Gemini tab. Killing by PID still works.
 

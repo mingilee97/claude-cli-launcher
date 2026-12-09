@@ -460,6 +460,8 @@ class TermTab {
     public DateTime LastInput, MailAt;
     // 이 탭을 연 클로드 계정. null이면 기본 계정(~/.claude).
     public string Account;
+    // 로그인 탭: 이 탭에서 로그인을 기다리는 계정. 로그인을 마치면(자격 정보가 생기면) LoginSwitch일 때 새 탭 계정을 이 계정으로 바꾼다.
+    public string LoginFor; public bool LoginSwitch;
 }
 
 public class ProjVM : System.ComponentModel.INotifyPropertyChanged { public Proj P { get; set; } public string Display { get; set; } public string Glyph { get; set; }
@@ -542,13 +544,14 @@ class Launcher {
     TextBlock txtModel, txtEffort, chipNote; Button btnModel, btnEffort, btnPanel; bool panelOn = true;
     Button btnCompact; TextBlock txtCompact; System.Windows.Controls.Primitives.Popup compactPop; DateTime compactClosedAt;
     int compactWindow = 450000; List<string> compactItems = new List<string> { "plan", "done", "now" }; string compactCustom = "";
-    int footDense; StackPanel footUsage, panelTabs; string panelCat = "plan"; Border ultraGlow, ultraEdge, termCardB; TextBlock ultraLabel; bool ultraShown; DateTime planM; string planText; string planFor; TextBlock handoffNote, txtHandoff; Button btnHandoff;
+    int footDense; StackPanel footUsage; string panelScroll; FrameworkElement agentsHead; Border ultraGlow, ultraEdge, termCardB; TextBlock ultraLabel; bool ultraShown; DateTime planM; string planText; string planFor; TextBlock handoffNote, txtHandoff; Button btnHandoff;
     ContextMenu picker; bool pickerIsModel; DateTime pickerClosedAt; bool launchUltra;
     // 새로 여는 탭의 클로드 계정(null = 기본). 칩: 아래 줄의 계정 버튼.
     string launchAccount = LoadAccount(); Button btnAccount; TextBlock txtAccount; ContextMenu acctMenu; DateTime acctClosedAt;
     string launchModel, launchEffort; DispatcherTimer tick; FileSystemWatcher watcher; int watchPending; string lastSig;
     public static readonly string BaseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-    static readonly string[][] MODELS = { new[] { "opus", "Opus 5.5" }, new[] { "sonnet", "Sonnet 5.5" }, new[] { "haiku", "Haiku 5.5" }, new[] { "fable", "Fable 5.2" } };
+    // 모델 고르기 목록은 능력이 높은 모델부터 보인다(Fable → Opus → Sonnet → Haiku).
+    static readonly string[][] MODELS = { new[] { "fable", "Fable 5.2" }, new[] { "opus", "Opus 5.5" }, new[] { "sonnet", "Sonnet 5.5" }, new[] { "haiku", "Haiku 5.5" } };
     static readonly string[][] EFFORTS = { new[] { "low", "낮음" }, new[] { "medium", "보통" }, new[] { "high", "높음" }, new[] { "xhigh", "매우 높음" }, new[] { "max", "최대" } };
 
     T F<T>(string n) where T : class { return w.FindName(n) as T; }
@@ -583,8 +586,9 @@ class Launcher {
         btnHandoff.Click += delegate { Handoff(); };
         btnCompact = F<Button>("BtnCompact"); txtCompact = F<TextBlock>("TxtCompact");
         btnCompact.Click += delegate { ShowCompact(); };
+        ((FrameworkElement)actions.Parent).SizeChanged += delegate { FitFooter(); };
         LoadCompact(); UpdateCompactChip();
-        panelTabs = F<StackPanel>("PanelTabs"); ultraGlow = F<Border>("UltraGlow"); ultraEdge = F<Border>("UltraEdge"); ultraLabel = F<TextBlock>("UltraLabel"); termCardB = F<Border>("TermCard");
+        ultraGlow = F<Border>("UltraGlow"); ultraEdge = F<Border>("UltraEdge"); ultraLabel = F<TextBlock>("UltraLabel"); termCardB = F<Border>("TermCard");
         ultraLabel.Foreground = Rainbow(false);
         w.SizeChanged += delegate { int d = w.ActualWidth < 1160 ? 2 : w.ActualWidth < 1330 ? 1 : 0; if (d != footDense) { footDense = d; RenderPanel(true); } };
         btnModel.Click += delegate { ShowPicker(btnModel, true); };
@@ -1087,9 +1091,11 @@ class Launcher {
                 bool ok; string msg = RunAccounts("sync " + tab.Account, out ok);
                 if (!ok) status.Text = "계정 세팅을 맞추지 못했습니다: " + msg;
                 acctDir = AccountDir(tab.Account);
-                // 로그인 안 된 계정이면 로그인 창부터 띄운다.
-                if (!AccountLoggedIn(tab.Account) && tab.Cmd.StartsWith("powershell.exe -NoLogo -NoExit -Command claude ") && tab.Cmd.IndexOf("auth login") < 0)
-                    tab.Cmd = tab.Cmd.Replace("-Command claude ", "-Command claude auth login; claude ");
+                // 로그인 안 된 계정이면 로그인 창부터 띄운다. 로그인 없이 끝나면 claude를 열지 않고 탭을 닫는다(CheckLogins).
+                if (!AccountLoggedIn(tab.Account) && tab.Cmd.StartsWith(PsPrefix + "claude ") && tab.Cmd.IndexOf("auth login") < 0) {
+                    tab.Cmd = PsPrefix + LoginThen(tab.Cmd.Substring(PsPrefix.Length));
+                    tab.LoginFor = tab.Account; tab.LoginSwitch = false;
+                }
             } else { status.Text = "계정 폴더가 없어 기본 계정으로 엽니다: " + tab.Account; tab.Account = null; }
         }
         Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", acctDir ?? BaseConfigDir);
@@ -1159,6 +1165,8 @@ class Launcher {
     }
 
     void CloseTab(TermTab tab) {
+        // 로그인을 기다리던 탭을 닫으면 로그인을 그만둔 것으로 본다(이미 마쳤으면 마친 것으로).
+        if (tab.LoginFor != null) { if (AccountLoggedIn(tab.LoginFor)) LoginDone(tab); else LoginGaveUp(tab, false); }
         if (tab.Pty != null) tab.Pty.Kill();
         tabs.Remove(tab);
         if (tab.HandoffScanning && !closedScans.Contains(tab)) closedScans.Add(tab);
@@ -1566,6 +1574,12 @@ class Launcher {
         }
     }
 
+    const string PsPrefix = "powershell.exe -NoLogo -NoExit -Command ";
+    // 로그인 명령. 로그인을 마쳐 자격 정보가 생겼을 때만 claude를 잇고, 거절·취소했으면 셸을 끝내 탭이 끝나게 한다.
+    // 명령 줄로 넘기면 큰따옴표가 사라지므로 작은따옴표만 쓴다.
+    static string LoginThen(string claudeCmd) {
+        return "claude auth login; if ((Get-Content -Raw -LiteralPath (Join-Path $env:CLAUDE_CONFIG_DIR '.credentials.json') -ErrorAction SilentlyContinue) -match 'claudeAiOauth[^}]*accessToken') { " + claudeCmd + " } else { exit 1 }";
+    }
     static string PsCmd(string claudeArgs) {
         return "powershell.exe -NoLogo -NoExit -Command claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "");
     }
@@ -1587,7 +1601,7 @@ class Launcher {
         if (launchAccount != null && Directory.Exists(AccountDir(launchAccount))) {
             bool ok; RunAccounts("sync " + launchAccount, out ok);
             // 바깥 창(wt)은 ; 를 명령 구분자로 읽으므로 PowerShell 명령을 통째로 인코딩해 넘긴다.
-            string script = "$env:CLAUDE_CONFIG_DIR='" + AccountDir(launchAccount).Replace("'", "''") + "'; " + (AccountLoggedIn(launchAccount) ? "" : "claude auth login; ") + "claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "");
+            string script = "$env:CLAUDE_CONFIG_DIR='" + AccountDir(launchAccount).Replace("'", "''") + "'; " + (AccountLoggedIn(launchAccount) ? "claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "") : LoginThen("claude" + (claudeArgs.Length > 0 ? " " + claudeArgs : "")));
             cmd = "powershell.exe -NoLogo -NoExit -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         }
         LaunchExternalCmd((dir ?? "").TrimEnd('\\'), cmd, title);
@@ -1612,7 +1626,8 @@ class Launcher {
     }
     static string AccountFile { get { return System.IO.Path.Combine(BaseDir, "cache", "account.txt"); } }
     static string LoadAccount() {
-        try { string a = File.ReadAllText(AccountFile, Encoding.UTF8).Trim(); return SafeAccount(a) && Directory.Exists(AccountDir(a)) ? a : null; } catch { return null; }
+        // 로그인 안 된 계정은 새 탭 계정으로 다시 불러오지 않는다(예전 판은 로그인하기 전에 저장했다).
+        try { string a = File.ReadAllText(AccountFile, Encoding.UTF8).Trim(); return SafeAccount(a) && Directory.Exists(AccountDir(a)) && AccountLoggedIn(a) ? a : null; } catch { return null; }
     }
     void SaveAccount() {
         try { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AccountFile)); File.WriteAllText(AccountFile, launchAccount ?? "", new UTF8Encoding(false)); } catch { }
@@ -1643,9 +1658,10 @@ class Launcher {
             bool inn = a == null || AccountLoggedIn(a);
             var mi = new MenuItem { Header = (a ?? "기본 계정") + "  ·  " + (inn ? (em ?? "로그인됨") : "로그인 필요 (열면 로그인 창)"), Tag = launchAccount == a ? "\xE73E" : "" };
             mi.Click += delegate {
+                // 로그인 안 된 계정을 고르면 로그인 창부터 띄운다. 새 탭 계정은 로그인을 마친 뒤에 바뀌고, 거절·취소하면 그대로다.
+                // 로그인을 건너뛰어도 계정 폴더는 남아 다음에 다시 고를 수 있다.
+                if (v != null && !AccountLoggedIn(v)) { OpenLogin(v, true); return; }
                 launchAccount = v; SaveAccount(); UpdateChips();
-                // 로그인 안 된 계정을 고르면 바로 로그인 창을 띄운다. 로그인을 건너뛰어도 계정은 남아 다음에 다시 고를 수 있다.
-                if (v != null && !AccountLoggedIn(v)) { OpenLogin(v); return; }
                 status.Text = (v ?? "기본 계정") + "(으)로 새 탭을 엽니다. 이미 열린 탭은 그대로입니다.";
             };
             cm.Items.Add(mi);
@@ -1660,7 +1676,7 @@ class Launcher {
             var del = new MenuItem { Header = "계정 삭제", Tag = "\xE74D" };
             foreach (var a in others) {
                 string v = a;
-                var r1 = new MenuItem { Header = a }; r1.Click += delegate { OpenLogin(v); }; relog.Items.Add(r1);
+                var r1 = new MenuItem { Header = a }; r1.Click += delegate { OpenLogin(v, false); }; relog.Items.Add(r1);
                 var d1 = new MenuItem { Header = a }; d1.Click += delegate { DeleteAccount(v); }; del.Items.Add(d1);
             }
             cm.Items.Add(relog); cm.Items.Add(del);
@@ -1671,21 +1687,46 @@ class Launcher {
         var have = Accounts();
         // 전에 만들고 로그인을 마치지 않은 계정이 있으면 새로 만들지 않고 그 계정으로 다시 로그인한다.
         string idle = have.FirstOrDefault(a => !AccountLoggedIn(a));
-        if (idle != null) { launchAccount = idle; SaveAccount(); UpdateChips(); OpenLogin(idle); return; }
+        if (idle != null) { OpenLogin(idle, true); return; }
         int n = 2; while (have.Contains("계정" + n)) n++;
         string name = "계정" + n;
         bool ok; string msg = RunAccounts("add " + name, out ok);
         if (!ok) { MessageBox.Show(w, "계정 폴더를 만들지 못했습니다.\n" + msg, "Claude 런처", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        launchAccount = name; SaveAccount(); UpdateChips();
-        OpenLogin(name);
+        OpenLogin(name, true);
     }
-    // 그 계정으로 로그인 창(claude auth login)을 띄우고, 로그인이 끝나면 같은 탭에서 claude가 이어서 열린다.
-    void OpenLogin(string name) {
+    // 그 계정으로 로그인 창(claude auth login)을 띄우고, 로그인을 마치면 같은 탭에서 claude가 이어서 열린다.
+    // switchTo면 로그인을 마친 그때 새 탭 계정을 이 계정으로 바꾼다. 거절·취소하면 탭을 닫고 계정은 그대로 둔다(CheckLogins).
+    void OpenLogin(string name, bool switchTo) {
         var t0 = launchAccount; launchAccount = name;
-        OpenTab(name + " · 로그인", Scanner.Root, "powershell.exe -NoLogo -NoExit -Command claude auth login; claude " + InnerArgs(null, null), null);
-        var nt = tabs.LastOrDefault(); if (nt != null) nt.Account = name;
+        int n = tabs.Count;
+        OpenTab(name + " · 로그인", Scanner.Root, PsPrefix + LoginThen("claude " + InnerArgs(null, null)), null);
         launchAccount = t0;
-        status.Text = name + ": 브라우저에서 로그인할 클로드 계정을 고르세요. 끝나면 이 탭에서 바로 쓸 수 있습니다.";
+        if (tabs.Count == n) return;
+        var nt = tabs[tabs.Count - 1]; nt.Account = name; nt.LoginFor = name; nt.LoginSwitch = switchTo;
+        UpdateChips();
+        status.Text = name + (switchTo ? ": 브라우저에서 로그인을 마치면 새 탭부터 이 계정으로 엽니다." : ": 브라우저에서 다시 로그인하세요.") + " 그만두려면 이 탭을 닫거나 Ctrl+C를 누르세요.";
+    }
+    // 로그인 탭 지켜보기: 자격 정보가 생기면 로그인을 마친 것이고, 그 전에 탭이 끝나면 거절·취소한 것이다.
+    void CheckLogins() {
+        foreach (var t in tabs.Where(x => x.LoginFor != null).ToList()) {
+            if (AccountLoggedIn(t.LoginFor)) LoginDone(t);
+            else if (t.Exited) LoginGaveUp(t, true);
+        }
+    }
+    void LoginDone(TermTab t) {
+        string a = t.LoginFor; t.LoginFor = null;
+        if (t.LoginSwitch && launchAccount != a) { launchAccount = a; SaveAccount(); status.Text = a + " 로그인을 마쳤습니다. 새 탭부터 이 계정으로 엽니다."; }
+        UpdateChips();
+    }
+    void LoginGaveUp(TermTab t, bool closeTab) {
+        string a = t.LoginFor; t.LoginFor = null;
+        // 새 탭 계정의 로그인이 풀려 있었으면 기본 계정으로 돌린다. 쓸 수 없는 계정으로 새 탭을 계속 열지 않게.
+        bool was = launchAccount == a;
+        if (was) { launchAccount = null; SaveAccount(); }
+        status.Text = was ? a + " 로그인이 풀려 있는데 다시 로그인하지 않아, 새 탭은 기본 계정으로 엽니다."
+            : a + " 로그인을 하지 않아 계정을 바꾸지 않았습니다. 새 탭은 " + (launchAccount ?? "기본 계정") + "(으)로 엽니다.";
+        if (closeTab && tabs.Contains(t)) CloseTab(t);
+        UpdateChips();
     }
     // 로그인 정보(.credentials.json 의 claudeAiOauth)가 있으면 로그인된 계정이다.
     static bool AccountLoggedIn(string n) {
@@ -1765,7 +1806,11 @@ class Launcher {
             effText = eff == null ? "수준 확인 중" : EffortName(eff); effLv = eff;
 
         }
-        if (txtAccount != null) txtAccount.Text = (t != null && t.Kind == null ? t.Account : launchAccount) ?? "기본 계정";
+        if (txtAccount != null) {
+            // 클로드 탭이면 그 탭의 계정, 아니면 새 탭 계정. 로그인을 기다리는 탭이면 아직 바뀌지 않았다는 것을 붙여 보인다.
+            bool own = t != null && t.Kind == null;
+            txtAccount.Text = ((own ? t.Account : launchAccount) ?? "기본 계정") + (own && t.LoginFor != null ? " · 로그인 중" : "");
+        }
         txtModel.Text = "◆ " + modelText;
         txtModel.Foreground = ModelBrush(modelKey);
         bool ultra = t == null ? launchUltra : (t.Ultra || t.UltraPending);
@@ -1862,7 +1907,7 @@ class Launcher {
         } catch { return old; }
     }
     void Tick() {
-        CheckHandoffs();
+        CheckHandoffs(); CheckLogins();
         try { DeliverMail(); WriteTabsFile(false); UpdateStates(); RefreshTreeTabs(); } catch (Exception ex) { Log("mail: " + ex.Message); }
         var t = activeTab;
         if (w.WindowState == WindowState.Minimized) return;
@@ -2001,13 +2046,14 @@ class Launcher {
     TextBlock T(string text, double size, Brush fg, bool bold = false) {
         return new TextBlock { Text = text, FontSize = size, Foreground = fg, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     }
-    void Section(string title, string note, bool first = false) {
+    FrameworkElement Section(string title, string note, bool first = false) {
         var g = new Grid { Margin = new Thickness(0, first ? 0 : 22, 0, 12) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.Children.Add(T(title, 13, (Brush)R("Ink"), true));
         if (note != null) { var n = T(note, 11.5, (Brush)R("Faint")); n.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(n, 1); g.Children.Add(n); }
         panelBody.Children.Add(g);
+        return g;
     }
     static Brush Level(double p, Brush normal) { return p >= 90 ? B("#E08A7C") : p >= 70 ? B("#DDB06A") : normal; }
     FrameworkElement Bar(double? pct, Brush color, double height = 5) {
@@ -2038,10 +2084,10 @@ class Launcher {
         if (panelBody == null) return;
         var at = activeTab;
         bool live = at != null && AgentsOf(at).Any(a => Str(a, "status") == "running" || Str(a, "status") == "pending");
-        string sig = (at == null ? "-" : at.Key + "|" + at.StM.Ticks + "|" + at.PaneM.Ticks + "|" + at.HandoffWaiting + "" + at.Exited + (at.St != null)) + "|" + (live ? DateTime.Now.ToString("HHmmss") : DateTime.Now.ToString("HHmm")) + "|" + limitsStamp.Ticks + "|" + panel.Visibility + "|" + panelCat + "|" + PlanStamp(at);
+        string sig = (at == null ? "-" : at.Key + "|" + at.StM.Ticks + "|" + at.PaneM.Ticks + "|" + at.HandoffWaiting + "" + at.Exited + (at.St != null)) + "|" + (live ? DateTime.Now.ToString("HHmmss") : DateTime.Now.ToString("HHmm")) + "|" + limitsStamp.Ticks + "|" + panel.Visibility + "|" + PlanStamp(at);
         if (!force && sig == lastSig) return;
         lastSig = sig;
-        RenderFooter(at);
+        RenderFooter(at); FitFooter();
         if (panel.Visibility == Visibility.Visible) RenderBody(at);
     }
 
@@ -2088,6 +2134,20 @@ class Launcher {
             }
             compactSeen[path] = c; return (int)c[1];
         } catch { return 0; }
+    }
+    // 창이 좁으면 아래 줄 왼쪽(칩·사용량·압축)이 오른쪽 버튼(세션 목록 화면)에 겹친다. 넘치면 압축 칩부터, 그래도 넘치면 사용량 칸을 숨긴다.
+    void FitFooter() {
+        var left = footUsage.Parent as FrameworkElement; var row = actions.Parent as FrameworkElement;
+        if (left == null || row == null || row.ActualWidth <= 0) return;
+        btnCompact.Visibility = Visibility.Visible; footUsage.Visibility = Visibility.Visible;
+        if (actions.Visibility != Visibility.Visible) return;
+        var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        actions.Measure(inf);
+        double room = row.ActualWidth - actions.DesiredSize.Width - 12;
+        left.Measure(inf); if (left.DesiredSize.Width <= room) return;
+        btnCompact.Visibility = Visibility.Collapsed;
+        left.Measure(inf); if (left.DesiredSize.Width <= room) return;
+        footUsage.Visibility = Visibility.Collapsed;
     }
     void RenderFooter(TermTab t) {
         footUsage.Children.Clear();
@@ -2157,18 +2217,17 @@ class Launcher {
     }
 
     // ---------- 오른쪽: 에이전트 ----------
-    // 에이전트 칸: 팀 구성(고양이 줄, 모델별 인원, 워크플로 묶음)과 에이전트 카드(진행, 컨텍스트, 지금 하는 일, 스킬)를 한곳에.
+    // 플랜 아래에 이어 붙는 에이전트 부분: 팀 구성(고양이 줄, 모델별 인원, 워크플로 묶음)과 에이전트 카드(진행, 컨텍스트, 지금 하는 일, 스킬).
     void RenderAgents(TermTab t) {
-        double off = 0; var sv = panelBody.Parent as ScrollViewer; if (sv != null) off = sv.VerticalOffset;
-        panelBody.Children.Clear();
-        UpdateHandoffButton(t);
-        if (t == null) { panelBody.Children.Add(T("세션을 열면 보입니다", 12, (Brush)R("Faint"))); return; }
+        if (t == null) return;
         var pane = t.Pane;
         Brush mc = ModelBrush(Str(t.St, "model", "id") ?? Str(pane, "model") ?? launchModelOf(t));
         var agents = AgentsOf(t).ToList();
         var ACTIVE = new[] { "running", "pending" }; var FIN = new[] { "completed", "failed", "killed" };
         int fin = agents.Count(a => FIN.Contains(Str(a, "status"))), act = agents.Count(a => ACTIVE.Contains(Str(a, "status")));
-        Section("에이전트", agents.Count == 0 ? null : "작동 " + act + " · 마침 " + fin + "/" + agents.Count, true);
+        // 플랜과 나누는 가는 선. 플랜 아래로 스크롤하면 여기부터 에이전트다.
+        panelBody.Children.Add(new Border { Height = 1, Background = B("#1AFFFFFF"), Margin = new Thickness(0, 24, 0, 16) });
+        agentsHead = Section("에이전트", agents.Count == 0 ? null : "작동 " + act + " · 마침 " + fin + "/" + agents.Count, true);
         if (agents.Count == 0) { panelBody.Children.Add(T(pane == null ? "세션이 시작되면 보입니다" : "띄운 에이전트가 없습니다", 12, (Brush)R("Faint"))); return; }
         double now = NowMs();
         // 팀: 고양이 줄 + 모델별 인원
@@ -2244,7 +2303,6 @@ class Launcher {
             panelBody.Children.Add(box);
             if (ended.Count > 20) panelBody.Children.Add(T("더 오래된 " + (ended.Count - 20) + "개는 줄였습니다", 11, (Brush)R("Faint")));
         }
-        if (sv != null) sv.ScrollToVerticalOffset(off);
     }
 
 
@@ -2329,40 +2387,36 @@ class Launcher {
         }
     }
 
-    // ---------- 오른쪽 패널: 분류 ----------
-    public void SetCat(string k) { panelCat = k; RenderPanel(true); }
-    void RenderPanelTabs() {
-        panelTabs.Children.Clear();
-        foreach (var kv in new[] { new[] { "plan", "플랜" }, new[] { "agents", "에이전트" } }) {
-            bool on = panelCat == kv[0];
-            var tb = new TextBlock { Text = kv[1], FontSize = 12.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = on ? (Brush)R("Ink") : (Brush)R("Dim") };
-            var b = new Border { Child = tb, Padding = new Thickness(13, 6, 13, 7), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 4, 0),
-                Background = on ? B("#22FFFFFF") : Brushes.Transparent, BorderBrush = on ? (Brush)R("GlassEdge") : Brushes.Transparent, BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
-            string key = kv[0];
-            b.MouseEnter += delegate { if (panelCat != key) b.Background = B("#12FFFFFF"); };
-            b.MouseLeave += delegate { if (panelCat != key) b.Background = Brushes.Transparent; };
-            b.MouseLeftButtonUp += delegate { if (panelCat == key) return; panelCat = key; var sv = panelBody.Parent as ScrollViewer; if (sv != null) sv.ScrollToTop(); RenderPanel(true); };
-            panelTabs.Children.Add(b);
-        }
-    }
+    // ---------- 오른쪽 패널: 플랜과 에이전트 ----------
+    // 플랜과 에이전트를 탭으로 나누지 않고 한 칸에 잇는다. 플랜이 위, 그 아래로 스크롤하면 에이전트다(사용자 요청 2026-12-10:
+    // 플랜은 자주 보지만, 에이전트가 도는지는 탭을 넘겨야 해서 잘 안 보게 된다).
+    // SetCat은 탭을 바꾸는 대신 스크롤 자리를 정한다. "agents"는 에이전트 부분으로, 그 밖은 맨 위(플랜)로. 보여 주기·티저·자체 시험 화면이 쓴다.
+    public void SetCat(string k) { panelScroll = k == "agents" ? "agents" : "top"; RenderPanel(true); }
     void RenderBody(TermTab t) {
-        RenderPanelTabs();
-        if (panelCat == "agents") { RenderAgents(t); return; }
-        double off = 0; var sv = panelBody.Parent as ScrollViewer; if (sv != null) off = sv.VerticalOffset;
-        panelBody.Children.Clear();
+        var sv = panelBody.Parent as ScrollViewer; double off = sv != null ? sv.VerticalOffset : 0;
+        panelBody.Children.Clear(); agentsHead = null;
         UpdateHandoffButton(t);
         RenderPlan(t);
-        if (sv != null) sv.ScrollToVerticalOffset(off);
+        RenderAgents(t);
+        if (sv == null) return;
+        string to = panelScroll; panelScroll = null;
+        if (to == "agents" && agentsHead != null) {
+            // 새로 그린 칸의 배치가 끝나야 에이전트 머리글의 자리를 알 수 있다.
+            w.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => {
+                var h = agentsHead; if (h == null) return;
+                try { sv.ScrollToVerticalOffset(Math.Max(0, sv.VerticalOffset + h.TransformToAncestor(sv).Transform(new Point(0, 0)).Y - 6)); } catch { }
+            }));
+        } else sv.ScrollToVerticalOffset(to == "top" ? 0 : off);
     }
-
 
     // ---------- 도트 캐릭터 ----------
     // 40×23 칸. 사용자가 준 레퍼런스(엎드린 흰 고양이)를 그대로 옮기고 그늘 색만 모델 색으로 바꾼다.
     // 일하는 중이면 두 앞발이 각자 제자리에서 번갈아 오르내린다: 올린 발은 앞으로 내밀어 젤리가 보이고(원본 그림의 올린 발 모양), 내린 발은 몸 아래로 늘어져 젤리가 안 보인다(원본의 늘어진 발 모양). 1초마다 바뀐다.
     // o 테두리, w 흰 털, b 옅은 그늘, B 짙은 그늘, p 젤리.
-    // 추론 수준 색: 낮음 파랑 → 보통 초록 → 높음 주황 → 매우 높음 빨강 → 최대 보라. 어두운 바탕에서 또렷한 밝은 색.
+    // 추론 수준 색: 낮음 파랑 → 보통 초록 → 높음 주황 → 매우 높음 빨강 → 최대 자홍. 어두운 바탕에서 또렷한 밝은 색.
+    // 최대는 빨강 다음 단계로 읽히게 채도가 높은 자홍으로 둔다. 예전 보라(#C98BFF)는 Opus 모델 색(#D2A8FF)과 거의 같아 헷갈렸다.
     static string EffortHex(string eff) {
-        switch (eff) { case "low": return "#6CB8FF"; case "medium": return "#5FD98F"; case "high": return "#FFA552"; case "xhigh": return "#FF6B6B"; case "max": return "#C98BFF"; default: return null; }
+        switch (eff) { case "low": return "#6CB8FF"; case "medium": return "#5FD98F"; case "high": return "#FFA552"; case "xhigh": return "#FF6B6B"; case "max": return "#FF4FD8"; default: return null; }
     }
     Brush EffortBrush(string eff) { var h = EffortHex(eff); return h == null ? (Brush)R("Dim") : B(h); }
     static Color Hex(string h) { return (Color)ColorConverter.ConvertFromString(h); }
@@ -2936,7 +2990,6 @@ class Launcher {
         return sid == null ? null : System.IO.Path.Combine(BaseDir, "plans", Regex.Replace(sid, @"[^\w-]", "") + ".md");
     }
     long PlanStamp(TermTab t) {
-        if (panelCat != "plan") return 0;
         var p = PlanPath(t);
         try { return p != null && File.Exists(p) ? File.GetLastWriteTimeUtc(p).Ticks : 0; } catch { return 0; }
     }
@@ -3699,10 +3752,17 @@ class Launcher {
             var s1 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3200) };
             s1.Tick += delegate {
                 s1.Stop(); Shot();
-                ShowAccountPicker();
-                var s2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
-                s2.Tick += delegate { s2.Stop(); string keep = shot; shot = keep.Replace(".png", "-account.png"); Shot(); shot = keep; w.Close(); };
-                s2.Start();
+                // 플랜 아래로 내려 에이전트 부분도 한 장 찍는다(-agents.png).
+                SetCat("agents");
+                var sa = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                sa.Tick += delegate {
+                    sa.Stop(); string keep0 = shot; shot = keep0.Replace(".png", "-agents.png"); Shot(); shot = keep0; SetCat("plan");
+                    ShowAccountPicker();
+                    var s2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                    s2.Tick += delegate { s2.Stop(); string keep = shot; shot = keep.Replace(".png", "-account.png"); Shot(); shot = keep; w.Close(); };
+                    s2.Start();
+                };
+                sa.Start();
             };
             s1.Start();
         };

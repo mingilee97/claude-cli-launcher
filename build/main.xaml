@@ -384,8 +384,7 @@
         <!-- 오른쪽 대시보드 -->
         <Border x:Name="Panel" Grid.Column="4" CornerRadius="18" Background="{DynamicResource GlassFill}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Visibility="Collapsed">
           <DockPanel>
-            <StackPanel x:Name="PanelTabs" DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,14,14,4"/>
-            <Grid x:Name="CatBox" DockPanel.Dock="Top" Margin="14,6,14,2" Height="112">
+            <Grid x:Name="CatBox" DockPanel.Dock="Top" Margin="14,14,14,2" Height="112">
               <Border x:Name="CatScene" CornerRadius="12" BorderBrush="#22FFFFFF" BorderThickness="1" Background="#221E1A"/>
               <Image x:Name="CatImg" Width="167" Height="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,4" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform"/>
               <Grid HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="8,8,140,0">
