@@ -2,14 +2,35 @@
 const fs = require("fs"), path = require("path");
 // 훅으로 불리면(busy/idle) 작업 중 표시만 남기거나 지운다. 화면에는 아무것도 쓰지 않는다.
 const mode = process.argv[2];
+// busy/idle 는 '확인 필요' 표시(-wait)도 지운다. 질문을 새로 받거나 답을 마쳤으면 더는 허락을 기다리지 않는다.
+const tabKey = (process.env.CLAUDE_LAUNCHER_TAB || "x").replace(/[^\w-]/g, "");
+const statusDir = path.join(__dirname, "status");
 if (mode === "busy" || mode === "idle") {
   try {
-    const dir = path.join(__dirname, "status");
-    fs.mkdirSync(dir, { recursive: true });
-    const f = path.join(dir, (process.env.CLAUDE_LAUNCHER_TAB || "x").replace(/[^\w-]/g, "") + "-busy");
+    fs.mkdirSync(statusDir, { recursive: true });
+    const f = path.join(statusDir, tabKey + "-busy");
     if (mode === "busy") fs.writeFileSync(f, String(Date.now())); else fs.rmSync(f, { force: true });
+    fs.rmSync(path.join(statusDir, tabKey + "-wait"), { force: true });
   } catch {}
   process.exit(0);
+}
+// 알림 훅(wait): Claude가 도구 사용 허락이나 질문 답을 기다릴 때만 '확인 필요' 표시를 남긴다.
+// 60초 넘게 입력이 없다는 알림(idle_prompt)은 그냥 '끝남'이므로 표시하지 않는다.
+if (mode === "wait") {
+  let buf = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (c) => (buf += c));
+  process.stdin.on("end", () => {
+    try {
+      const d = JSON.parse(buf || "{}");
+      const type = d.notification_type || "";
+      const ask = type ? /permission|elicitation/.test(type) : /permission|approv|허락|권한/i.test(d.message || "");
+      if (ask) { fs.mkdirSync(statusDir, { recursive: true }); fs.writeFileSync(path.join(statusDir, tabKey + "-wait"), String(Date.now())); }
+    } catch {}
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 3000);
+  return;
 }
 let raw = "";
 process.stdin.setEncoding("utf8");

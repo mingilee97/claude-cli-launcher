@@ -240,8 +240,19 @@
                       </DataTrigger.EnterActions>
                       <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="spin"/></DataTrigger.ExitActions>
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="4">
+                      <Setter TargetName="tabSt" Property="Foreground" Value="#F2C94C"/>
+                      <Setter TargetName="tabHalo" Property="Visibility" Value="Visible"/>
+                      <Setter TargetName="tabHalo" Property="BorderBrush" Value="#99F2C94C"/>
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="ask"><Storyboard>
+                          <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.6" AutoReverse="True" RepeatBehavior="Forever"/>
+                        </Storyboard></BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="ask"/></DataTrigger.ExitActions>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="1">
-                      <Setter TargetName="tabSt" Property="Foreground" Value="#E8C79A"/>
+                      <Setter TargetName="tabSt" Property="Foreground" Value="#5FD08A"/>
                       <DataTrigger.EnterActions>
                         <BeginStoryboard x:Name="breathe"><Storyboard>
                           <DoubleAnimation Storyboard.TargetName="tabDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/>
