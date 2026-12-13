@@ -38,7 +38,19 @@ const die = (m) => { console.error(m); process.exit(1); };
 const okName = (n) => typeof n === "string" && /^[A-Za-z0-9가-힣_-]{1,32}$/.test(n);
 const accDir = (n) => { if (!okName(n)) die("계정 이름은 영문·숫자·한글·-·_ 로 32자까지: " + n); return path.join(ROOT, n); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-const writeJson = (f, o) => { const t = f + ".tmp" + process.pid; fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); };
+// 파일이 있는데 읽지 못하면(claude가 쓰는 중이거나 깨짐) 빈 값으로 보고 덮어쓰면 로그인 정보가 날아간다. 그럴 때는 BAD 를 돌려주고 쓰지 않는다.
+const BAD = Symbol("bad");
+// 없을 때(ENOENT)만 null. 잠김·권한 오류·깨진 JSON·배열은 모두 BAD(쓰지 않음). existsSync 는 잠김도 '없음'으로 보므로 쓰지 않는다.
+const readJsonKeep = (f) => {
+  let t;
+  try { t = fs.readFileSync(f, "utf8"); } catch (e) { return e && e.code === "ENOENT" ? null : BAD; }
+  try { const v = JSON.parse(t); return v && typeof v === "object" && !Array.isArray(v) ? v : BAD; } catch { return BAD; }
+};
+const writeJson = (f, o) => {
+  const t = f + ".tmp" + process.pid;
+  try { fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); }
+  finally { try { fs.rmSync(t, { force: true }); } catch {} }
+};
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
 function isLink(p) { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } }
@@ -88,18 +100,26 @@ function syncFiles(dir) {
 }
 
 function syncJson(dir) {
-  const main = readJson(MAIN_JSON) || {};
+  const gm = readJsonKeep(MAIN_JSON);
+  if (gm === BAD) return ["기본 계정 .claude.json 을 읽지 못해 이번에는 맞추지 않음"];
+  const main = gm || {};
   const f = path.join(dir, ".claude.json");
-  const cur = readJson(f) || {};
-  let changed = !fs.existsSync(f);
+  let gotM = 0; try { gotM = fs.statSync(f).mtimeMs; } catch {}
+  const got = readJsonKeep(f);
+  if (got === BAD) return [".claude.json 을 읽지 못해 이번에는 맞추지 않음"];
+  const cur = got || {};
+  let changed = got === null;
   for (const k of SEED_KEYS) {
     if (!(k in main)) continue;
     if (k === "mcpServers" || k === "projects" || k === "githubRepoPaths") {
-      // 기본 계정의 항목을 더하고 같은 이름은 기본 계정 값으로 맞춘다. 계정에만 있는 항목은 둔다.
-      const merged = Object.assign({}, cur[k] || {}, main[k]);
-      if (JSON.stringify(merged) !== JSON.stringify(cur[k])) { cur[k] = merged; changed = true; }
+      // 계정에 없는 항목만 기본 계정에서 더한다. 이미 있는 항목은 건드리지 않는다.
+      // 예전에는 같은 이름을 기본 계정 값으로 통째로 바꿔, 이 계정에서 승인한 프로젝트 신뢰·MCP 허용이 탭을 열 때마다 되돌아갔다(감사 2번).
+      const add = {}; for (const [n, v] of Object.entries(main[k] || {})) if (!(cur[k] && n in cur[k])) add[n] = v;
+      if (Object.keys(add).length) { cur[k] = Object.assign({}, cur[k] || {}, add); changed = true; }
     } else if (!(k in cur)) { cur[k] = main[k]; changed = true; }
   }
+  // 읽은 뒤 그 계정의 claude 가 파일을 고쳤으면 덮어쓰지 않고 다음에 맞춘다(쓰는 중 경쟁).
+  if (changed && got !== null) { try { if (fs.statSync(f).mtimeMs !== gotM) return [".claude.json 이 방금 바뀌어 이번에는 맞추지 않음"]; } catch {} }
   if (changed) writeJson(f, cur);
   return changed ? [".claude.json(MCP 서버·프로젝트 신뢰) 맞춤"] : [];
 }
@@ -109,8 +129,9 @@ function syncJson(dir) {
 // 클로드 로그인(claudeAiOauth)은 건드리지 않는다.
 function syncMcpOAuth(dir) {
   const fa = path.join(MAIN, ".credentials.json"), fb = path.join(dir, ".credentials.json");
-  const a = readJson(fa), b = readJson(fb) || {};
-  if (!a) return [];
+  const a = readJsonKeep(fa), gb = readJsonKeep(fb);
+  if (!a || a === BAD || gb === BAD) return [];
+  const b = gb || {};
   const ma = a.mcpOAuth || {}, mb = b.mcpOAuth || {};
   const score = (v) => (v && v.accessToken ? 1e15 : 0) + ((v && v.expiresAt) || 0);
   let ca = false, cb = false; const names = [];
@@ -120,8 +141,10 @@ function syncMcpOAuth(dir) {
     if (score(va) >= score(vb)) { if (va && va.accessToken) { mb[k] = va; cb = true; names.push(k.split("|")[0]); } }
     else if (vb && vb.accessToken) { ma[k] = vb; ca = true; names.push(k.split("|")[0]); }
   }
-  if (ca) { a.mcpOAuth = ma; writeJson(fa, a); }
-  if (cb) { b.mcpOAuth = mb; writeJson(fb, b); }
+  // 쓰기 직전에 파일을 다시 읽어 mcpOAuth 만 바꿔 넣는다. 읽은 뒤 claude 가 로그인 토큰(claudeAiOauth)을 갱신했어도 되돌리지 않게 한다(감사 3번).
+  const put = (file, m) => { const fresh = readJsonKeep(file); if (!fresh || fresh === BAD) return; fresh.mcpOAuth = Object.assign({}, fresh.mcpOAuth || {}, m); writeJson(file, fresh); };
+  if (ca) put(fa, ma);
+  if (cb) { if (gb === null) { b.mcpOAuth = mb; writeJson(fb, b); } else put(fb, mb); }
   return names.length ? ["MCP 인증 맞춤: " + names.join(", ")] : [];
 }
 

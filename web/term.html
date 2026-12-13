@@ -21,6 +21,19 @@ const T = (window.Terminal && window.Terminal.Terminal) || window.Terminal;
 const Fit = window.FitAddon.FitAddon, Uni = window.Unicode11Addon.Unicode11Addon;
 const terms = {}; let active = null;
 const post = m => window.chrome.webview.postMessage(m);
+const F5_SEQ = '\x1b[15~';
+const VOICE_HOLD_MS = 350;
+function flushSpace(x) {
+  if (!x || !x.spPending) return;
+  clearTimeout(x.spTimer); x.spTimer = 0; x.spPending = false;
+  post({ t: 'i', id: x.id, d: ' ' });
+}
+function stopVoiceHold(x) {
+  if (!x) return;
+  if (x.spTimer) { clearTimeout(x.spTimer); x.spTimer = 0; }
+  x.spPending = false;
+  if (x.spHolding) { x.spHolding = false; post({ t: 'i', id: x.id, d: F5_SEQ }); }
+}
 // 붙여넣을 글에서 ESC 등 제어 문자를 지운다(탭·줄바꿈은 둔다). ESC[201~ 가 섞여 있으면 붙여넣기 구간이 일찍 끝나 뒤쪽 글이 친 키로 실행된다(감사 A04).
 const cleanPaste = s => String(s || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
 const theme = {
@@ -44,7 +57,7 @@ function fitActive() {
     post({ t: 'r', id: x.id, cols: x.term.cols, rows: x.term.rows });
   }
 }
-function create(id) {
+function create(id, kind) {
   if (terms[id]) return;
   const el = document.createElement('div'); el.className = 't'; document.body.appendChild(el);
   const term = new T({ allowTransparency: true, allowProposedApi: true, cursorBlink: true, scrollback: 10000,
@@ -53,7 +66,41 @@ function create(id) {
   const uni = new Uni(); term.loadAddon(uni); term.unicode.activeVersion = '11';
   term.open(el);
   term.onData(d => post({ t: 'i', id, d }));
+  const x = { id, kind: kind || null, term, fit, el, cols: 0, rows: 0, spTimer: 0, spPending: false, spHolding: false };
   term.attachCustomKeyEventHandler(e => {
+    // 제미나이(agy) 탭: 스페이스바 길게 누르기(350ms+)로 F5 음성 받아쓰기 시작, 떼면 종료.
+    if (x.kind === 'gemini') {
+      const isPlainSpace = e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+      if (isPlainSpace) {
+        if (e.type === 'keydown') {
+          if (x.spHolding) { e.preventDefault(); return false; }
+          if (e.isComposing || e.key === 'Process') return true;
+          if (!e.repeat) {
+            x.spPending = true;
+            x.spTimer = setTimeout(() => {
+              x.spTimer = 0;
+              if (!x.spPending) return;
+              x.spPending = false;
+              x.spHolding = true;
+              post({ t: 'i', id, d: F5_SEQ });
+            }, VOICE_HOLD_MS);
+            e.preventDefault(); return false;
+          }
+          if (x.spPending) { e.preventDefault(); return false; }
+          x.spHolding = true;
+          post({ t: 'i', id, d: F5_SEQ });
+          e.preventDefault(); return false;
+        }
+        if (e.type === 'keypress' && (x.spPending || x.spHolding)) { e.preventDefault(); return false; }
+        if (e.type === 'keyup') {
+          if (x.spPending) { flushSpace(x); e.preventDefault(); return false; }
+          if (x.spHolding) { stopVoiceHold(x); e.preventDefault(); return false; }
+        }
+      } else if (e.type === 'keydown') {
+        if (x.spPending) flushSpace(x);
+        if (x.spHolding && e.key === 'Escape') x.spHolding = false;
+      }
+    }
     if (e.type !== 'keydown') return true;
     if (e.ctrlKey && !e.shiftKey && e.key === 'c' && term.hasSelection()) {
       navigator.clipboard.writeText(term.getSelection()); term.clearSelection(); return false;
@@ -74,25 +121,36 @@ function create(id) {
     ev.preventDefault(); ev.stopImmediatePropagation();
     const c = cleanPaste(t); if (c) term.paste(c);
   }, true);
-  terms[id] = { id, term, fit, el, cols: 0, rows: 0 };
+  terms[id] = x;
 }
 function show(id) {
+  if (active != null && String(active) !== String(id)) stopVoiceHold(terms[active]);
   active = id;
   for (const k in terms) terms[k].el.classList.toggle('on', String(k) === String(id));
   requestAnimationFrame(() => { fitActive(); if (terms[id]) terms[id].term.focus(); });
 }
 function closeT(id) {
   const x = terms[id]; if (!x) return;
+  stopVoiceHold(x);
   x.term.dispose(); x.el.remove(); delete terms[id];
   if (String(active) === String(id)) active = null;
 }
 window.chrome.webview.addEventListener('message', e => {
   const m = e.data;
   if (m.t === 'o') { const x = terms[m.id]; if (x) x.term.write(m.d); }
-  else if (m.t === 'create') create(m.id);
+  else if (m.t === 'create') create(m.id, m.kind);
   else if (m.t === 'show') show(m.id);
   else if (m.t === 'close') closeT(m.id);
   else if (m.t === 'focus') { if (active != null && terms[active]) terms[active].term.focus(); }
+});
+window.addEventListener('keyup', e => {
+  if (e.code !== 'Space' || active == null || !terms[active]) return;
+  const x = terms[active];
+  if (x.spPending) flushSpace(x);
+  else if (x.spHolding) stopVoiceHold(x);
+});
+window.addEventListener('blur', () => {
+  for (const k in terms) stopVoiceHold(terms[k]);
 });
 // 크기 변화는 잠깐(150ms) 모았다가 한 번만 맞춘다. 창을 끌거나 칸이 잠깐 흔들릴 때마다 Claude가 다시 그리지 않게.
 let fitTimer = 0;

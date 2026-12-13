@@ -63,7 +63,8 @@ function tabEvent(dir, st, key, ev, inp, conv) {
     if (all[conv] && (!all[conv].first || all[conv].first.startsWith('[런처 안내]'))) { all[conv].first = String(inp.lastUserInput).slice(0, 300); writeJson(f, all); }
   }
   if (ev === 'Stop' && inp.fullyIdle !== false) { try { fs.unlinkSync(busy); } catch (_) {} touchSession(dir, conv); }
-  const u = inp.transcriptPath ? lastUsage(inp.transcriptPath) : null;
+  // 도구 이벤트마다 대화 기록 전체를 읽으면 기록이 커질수록 도구 실행이 늦어진다(감사 14번). 차례 시작·끝에서만 사용량을 다시 센다.
+  const u = inp.transcriptPath && !/ToolUse$/.test(ev) ? lastUsage(inp.transcriptPath) : null;
   const f = path.join(st, key + '.json');
   const prev = readJson(f, {});
   const model = inp.modelName || (u && u.model) || (prev.model && prev.model.id);
@@ -95,7 +96,7 @@ function agentEvent(st, key, ev, inp, conv) {
   if (ev === 'PreToolUse' && inp.toolCall) { const tc = inp.toolCall; a.doing = (tc.args && tc.args.toolSummary) || tc.name || ''; }
   if (ev === 'PreInvocation' && a.status !== 'running') { a.status = 'running'; a.endedAt = null; }
   if (ev === 'Stop' && inp.fullyIdle !== false) { a.status = inp.error ? 'failed' : 'completed'; a.endedAt = Date.now(); a.doing = ''; }
-  const u = inp.transcriptPath ? lastUsage(inp.transcriptPath) : null;
+  const u = inp.transcriptPath && !/ToolUse$/.test(ev) ? lastUsage(inp.transcriptPath) : null;
   if (u) { a.tokens = u.input; a.size = WINDOW; a.out = u.out; }
   // 오래된 카드는 정리한다: 끝난 지 6시간 넘은 것, 그리고 30개를 넘는 것.
   const now = Date.now();
