@@ -54,12 +54,30 @@ process.stdin.on("end", () => {
     fs.writeFileSync(file + ".tmp", JSON.stringify(d));
     fs.renameSync(file + ".tmp", file);
     // 원래 상태줄과 같은 한도 기억 파일을 함께 고친다.
+    // 다른 계정(.claude-accounts\이름)은 mods 가 기본 계정 폴더로 연결돼 있어 mods 안에 쓰면 기본 계정 한도를 덮어쓴다.
+    // 그래서 다른 계정은 계정 폴더 바로 아래 statusline-ratelimits.json 에 쓴다(런처가 읽는 곳, 원래 상태줄이 쓰는 곳과 같다).
+    // 응답에 한쪽 창(5시간·주간)만 오면 다른 쪽은 지난 값을 남긴다.
     const rl = d.rate_limits;
     if (rl && (rl.five_hour || rl.seven_day)) {
-      const claudeHome = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.USERPROFILE || process.env.HOME || "", ".claude");
-      const rlDir = path.join(claudeHome, "mods", "statusline");
+      const home = process.env.USERPROFILE || process.env.HOME || "";
+      const claudeHome = process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
+      // 끝 구분자를 떼고 하나만 붙여 비교한다(D:\ 같은 드라이브 루트도 맞게).
+      const normDir = (p) => path.resolve(p).toLowerCase().replace(/[\\/]+$/, "") + path.sep;
+      const accRoot = normDir(process.env.CLAUDE_ACCOUNTS_DIR || path.join(home, ".claude-accounts"));
+      const cfg = normDir(claudeHome);
+      const isAcc = cfg !== accRoot && cfg.startsWith(accRoot);
+      const rlDir = isAcc ? claudeHome : path.join(claudeHome, "mods", "statusline");
+      const rlFile = path.join(rlDir, "statusline-ratelimits.json");
+      let prev = {};
+      try { prev = JSON.parse(fs.readFileSync(rlFile, "utf8")) || {}; } catch {}
+      // 값이 있는 창만 덮어쓴다(null 로 온 창이 지난 값을 지우지 않게).
+      const merged = Object.assign({}, prev, { _at: d._at });
+      if (rl.five_hour) merged.five_hour = rl.five_hour;
+      if (rl.seven_day) merged.seven_day = rl.seven_day;
       fs.mkdirSync(rlDir, { recursive: true });
-      fs.writeFileSync(path.join(rlDir, "statusline-ratelimits.json"), JSON.stringify(rl));
+      const tmp = rlFile + ".tmp" + process.pid;
+      try { fs.writeFileSync(tmp, JSON.stringify(merged)); fs.renameSync(tmp, rlFile); }
+      finally { try { fs.rmSync(tmp, { force: true }); } catch {} }
     }
   } catch {}
   process.stdout.write("");
