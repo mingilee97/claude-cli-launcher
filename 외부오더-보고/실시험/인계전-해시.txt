@@ -1,0 +1,13 @@
+baf8ecf494758c68cc7c1964e7ad4bdd7911c0e07972c0b31d2f9acaac232de2 *out/s1.md
+6a6abb14928fb01bd750fa2e57d7bb45983f5ee6573598cc347ef1b04d9f9f3e *out/s2.md
+f616c21ffc97e90f2d46f06a573fd1050536d3fc5be6f6f981f08540141459aa *out/s3.md
+3fb89ab61662b3073548919bf43ca8221f9fa5a4c279fca8c95b002c0f0b305c *확정기준.md
+b23adbf6e127cc0462f0d23fab3cad690d26a0274b3ef564035b0588f44a74ec *CLAUDE.md
+편지 A: 보냈습니다: mmxnaodvexrr → #5 런처-실시험-r1 · 새 세션
+답이 오면 런처가 이 탭에 넣어 줍니다. 기다리려면 차례를 끝내세요. (그 자리에서 답을 받으려면 send 대신 ask)
+탭 목록:
+#1  클로드  작업 중  claude-cli-launcher · 새 세션  [claude-cli-launcher]  ← 이 탭
+#2  클로드  작업 중  유튜브 쇼츠(Ai 관련 학습 숏폼) · 새 세션  [유튜브 쇼츠(Ai 관련 학습 숏폼)]
+#3  제미나이  쉼  #1이 부른 제미나이  [claude-cli-launcher]
+#5  클로드  쉼  런처-실시험-r1 · 새 세션  [런처-실시험-r1]
+#6  제미나이  작업 중  #2이 부른 제미나이  [유튜브 쇼츠(Ai 관련 학습 숏폼)]

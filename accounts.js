@@ -78,9 +78,38 @@ function ensureJunctions(dir) {
   return out;
 }
 
-function syncFiles(dir) {
+// 계정마다 달라야 하는 설정. 계정 폴더에서는 기본 폴더의 CLAUDE.md(~/.claude/CLAUDE.md)가 상위 폴더 지침으로 한 번 더 읽혀
+// 같은 지침이 두 번 들어간다. 그래서 계정 쪽 settings.json 에만 그 파일을 빼는 claudeMdExcludes 를 둔다.
+// 이 값이 기본 쪽으로 복사되면 기본 계정은 전역 지침을 아예 못 읽는다(2026-12-13 실제로 일어남). 맞출 때 기본에서는 늘 지운다.
+const MAIN_MD_GLOB = "**/" + path.basename(HOME) + "/.claude/CLAUDE.md";
+function localSettings(text, isMain) {
+  let j; try { j = JSON.parse(text); } catch { return null; }
+  const ex = Array.isArray(j.claudeMdExcludes) ? j.claudeMdExcludes.filter(x => x !== MAIN_MD_GLOB) : [];
+  if (!isMain) ex.push(MAIN_MD_GLOB);
+  if (ex.length) j.claudeMdExcludes = ex; else delete j.claudeMdExcludes;
+  return JSON.stringify(j, null, 2) + "\n";
+}
+function syncSettings(dir) {
+  const a = path.join(MAIN, "settings.json"), b = path.join(dir, "settings.json");
+  const ta = fs.existsSync(a) ? fs.readFileSync(a, "utf8") : null, tb = fs.existsSync(b) ? fs.readFileSync(b, "utf8") : null;
+  if (ta === null && tb === null) return [];
+  // 계정용 값을 뺀 본문끼리 비교해 새로 고친 쪽을 고르고, 양쪽에 각자 맞는 값을 넣어 쓴다.
+  const na = ta === null ? null : localSettings(ta, true), nb = tb === null ? null : localSettings(tb, true);
+  if ((ta !== null && na === null) || (tb !== null && nb === null)) return ["settings.json 을 읽지 못해 이번에는 맞추지 않음"];
+  let src = na;
+  if (na === null) src = nb;
+  else if (nb !== null && na !== nb) src = fs.statSync(b).mtimeMs > fs.statSync(a).mtimeMs ? nb : na;
   const out = [];
+  const put = (f, text, why) => { const cur = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; if (cur === text) return; const t = f + ".tmp" + process.pid; fs.writeFileSync(t, text); fs.renameSync(t, f); out.push(why); };
+  put(a, localSettings(src, true), "settings.json 기본 쪽 맞춤");
+  put(b, localSettings(src, false), "settings.json 계정 쪽 맞춤");
+  return out;
+}
+
+function syncFiles(dir) {
+  const out = [...syncSettings(dir)];
   for (const n of SYNC_FILES) {
+    if (n === "settings.json") continue;
     const a = path.join(MAIN, n), b = path.join(dir, n);
     const sa = fs.existsSync(a) ? fs.statSync(a) : null, sb = fs.existsSync(b) ? fs.statSync(b) : null;
     if (!sa && !sb) continue;

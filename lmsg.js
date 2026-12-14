@@ -25,11 +25,16 @@ function tabs() {
   } catch {}
   return res;
 }
+// 인계로 탭이 바뀌면 런처가 새 탭의 prevKeys 에 옛 탭 키를 적는다. 옛 키로 온 답·편지도 새 탭이 받는다(20단계 ⑩, 오늘 mail/13496-5 일).
+const owns = (t, key) => t.key === key || (Array.isArray(t.prevKeys) && t.prevKeys.includes(key));
+function liveTab(key) { return tabs().find((t) => !t.exited && owns(t, key)); }
 function find(to) {
   // #번호는 이 탭과 같은 런처 안에서 찾는다. 다른 런처의 탭은 키(예: 1234-2)로 적는다.
-  const all = tabs().filter((t) => !t.exited && (t.key === String(to) || t.key.split("-")[0] === me.split("-")[0]));
+  const all = tabs().filter((t) => !t.exited && (owns(t, String(to)) || t.key.split("-")[0] === me.split("-")[0]));
   const q = String(to || "").replace(/^#/, "");
-  let hit = all.filter((t) => t.key === q || String(t.id) === q);
+  let hit = all.filter((t) => owns(t, q) || String(t.id) === q);
+  // 인계 전 옛 탭 번호로 보내도 이어받은 새 탭이 받는다(12-14 실제 런처 시험: send 5 → "받는 탭을 찾지 못했습니다").
+  if (!hit.length) hit = all.filter((t) => (t.prevKeys || []).some((k) => String(k).split("-")[0] === me.split("-")[0] && String(k).split("-").pop() === q));
   if (!hit.length) hit = all.filter((t) => (t.name || "").toLowerCase().includes(q.toLowerCase()));
   if (hit.length > 1) fail("받는 탭이 여럿입니다. 탭 번호로 정확히 적어 주세요: " + hit.map((t) => "#" + t.id + " " + t.name).join(", "));
   if (!hit.length) fail("받는 탭을 찾지 못했습니다: " + to + "  (목록: " + CMD + " list)");
@@ -42,13 +47,17 @@ function readText(args) {
 }
 function newId() { return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
 function write(toKey, msg) {
+  // 옛 탭 편지함에 .forward(새 탭 키)가 있으면 따라간다(런처가 인계 때 남긴다).
+  for (let i = 0; i < 10; i++) { let nx = null; try { nx = fs.readFileSync(path.join(MAIL, toKey, ".forward"), "utf8").trim(); } catch {} if (!nx || !/^[\w-]{1,64}$/.test(nx) || nx === toKey) break; toKey = nx; msg.to = nx; }
   const d = path.join(MAIL, toKey); fs.mkdirSync(d, { recursive: true });
   const f = path.join(d, msg.id + ".json");
   fs.writeFileSync(f + ".tmp", JSON.stringify(msg)); fs.renameSync(f + ".tmp", f);
 }
 function findMsg(id) {
-  for (const sub of ["", "done"]) {
-    const f = path.join(MAIL, me, sub, id + ".json");
+  // 인계 전 옛 탭이 받은 편지도 찾는다(새 탭의 prevKeys).
+  const keys = [me].concat(((tabs().find((t) => t.key === me) || {}).prevKeys) || []);
+  for (const k of keys) for (const sub of ["", "done"]) {
+    const f = path.join(MAIL, String(k).replace(/[^\w-]/g, ""), sub, id + ".json");
     if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, "utf8"));
   }
   return null;
@@ -122,7 +131,7 @@ if (cmd === "list") {
 } else if (cmd === "reply") {
   const m = findMsg(args[0] || "");
   if (!m) fail("그 편지를 찾지 못했습니다: " + args[0]);
-  const target = tabs().find((t) => t.key === m.from && !t.exited);
+  const target = liveTab(m.from);
   if (!target) fail("보낸 탭(" + m.fromName + ")이 닫혀서 답할 수 없습니다.");
   send(target, readText(args.slice(1)), m.thread, (m.hop || 1) + 1, m.id);
 } else if (cmd === "read") {
@@ -130,10 +139,12 @@ if (cmd === "list") {
   if (!m) fail("그 편지를 찾지 못했습니다: " + args[0]);
   out("[" + m.id + " · 보낸 탭 #" + m.fromId + " " + m.fromName + "]\n" + m.text);
 } else if (cmd === "check") {
-  const rows = [];
-  for (const sub of ["", "done"]) {
-    const d = path.join(MAIL, me, sub);
-    try { for (const f of fs.readdirSync(d)) if (f.endsWith(".json")) { const m = JSON.parse(fs.readFileSync(path.join(d, f), "utf8")); m._wait = !sub; rows.push(m); } } catch {}
+  const rows = [], seen = new Set();
+  // 인계 전 옛 탭 편지함도 본다(새 탭의 prevKeys). 같은 편지는 한 번만.
+  const keys = [me].concat(((tabs().find((t) => t.key === me) || {}).prevKeys) || []);
+  for (const k of keys) for (const sub of ["", "done"]) {
+    const d = path.join(MAIL, String(k).replace(/[^\w-]/g, ""), sub);
+    try { for (const f of fs.readdirSync(d)) if (f.endsWith(".json") && !seen.has(f)) { seen.add(f); const m = JSON.parse(fs.readFileSync(path.join(d, f), "utf8")); m._wait = !sub && k === me; rows.push(m); } } catch {}
   }
   rows.sort((a, b) => b.at - a.at);
   if (!rows.length) out("받은 편지가 없습니다.");
@@ -146,7 +157,7 @@ if (cmd === "list") {
   let msg; send.quiet = true;
   if (rep) {
     const m = findMsg(rep); if (!m) fail("그 편지를 찾지 못했습니다: " + rep);
-    const target = tabs().find((t) => t.key === m.from && !t.exited); if (!target) fail("보낸 탭이 닫혔습니다.");
+    const target = liveTab(m.from); if (!target) fail("보낸 탭이 닫혔습니다.");
     msg = send(target, readText(a), m.thread, (m.hop || 1) + 1, m.id);
   } else msg = send(find(a[0]), readText(a.slice(1)), null, 1, null);
   out("보냈습니다: " + msg.id + " → " + msg.toName + ". 답을 기다립니다(최대 " + secs + "초)…");
@@ -183,7 +194,7 @@ if (cmd === "list") {
   out("보낸 뒤에는 차례를 끝내면 답이 '[세션 메시지 …]' 로 들어온다. 한 대화에 최대 " + HOP_MAX + "번 오간다.");
   if (caps().includes("open")) {
     out("그 자리에서 답 받기: " + CMD + " ask <탭번호> \"질문\" (셸 도구 timeout 600000으로 실행, 답이 명령 출력으로 나온다)");
-    out("협업 원칙: 다른 탭에 맡기는 일은 이 탭 작업의 일부다. 이 탭이 총괄로서 범위를 정해 나눠 맡기고(플랜에 '2.1 [진행] 제미나이 #N: …'처럼 적는다), 받은 결과를 합쳐 사용자에게 한 번만 보고한다. 맡은 쪽은 보고서를 띄우지 않는다.");
+    out("협업 원칙: 다른 탭에 맡기는 일은 이 탭 작업의 일부다. 이 탭이 총괄로서 범위를 정해 나눠 맡기고(플랜에 '2.1 [진행] 제미나이 #N: …'처럼 적는다), 받은 결과를 합쳐 사용자에게 한 번만 보고한다. 맡은 쪽은 보고서를 띄우지 않는다. 한 플랜으로 협업한다: 맡긴 탭은 플랜 파일을 따로 만들지 않고, 그 일의 진행은 이 탭 플랜의 그 단계 줄 하나로 본다(맡은 쪽이 고쳐도 그 줄의 상태·요약만).");
     out("제미나이 탭 열어 일 맡기기: " + CMD + " open gemini \"맡길 일\" --wait [--model gemini-4-carbon] [--effort high] (사용자가 제미나이에게 맡기라고 하거나 제미나이가 더 잘하는 일일 때. 한 번에 4개까지)");
   }
 } else {

@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영상 만드는 방법은 스킬과 장부로 옮겨졌습니다 — 2차 최종 보고</title>
+<style>
+  :root {
+    --font-display: "Pretendard", "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+    --font-body: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, Menlo, monospace;
+
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --surface-sub: #f1f3f6;
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --line: #e5e7eb;
+    --line-strong: #d1d5db;
+
+    --ok: #0f766e;
+    --ok-bg: #eefbf9;
+    --ok-line: #99e2d8;
+
+    --bad: #c81e1e;
+    --bad-bg: #fef2f2;
+    --bad-line: #f8b4b4;
+
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-line: #fcd34d;
+
+    --accent: #1d4ed8;
+    --accent-bg: #eff6ff;
+    --accent-line: #93c5fd;
+
+    --shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+    --dock-bg: rgba(255, 255, 255, 0.94);
+    --dock-shadow: 0 -6px 24px rgba(17, 24, 39, 0.08);
+    --bar-track: #e5e7eb;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115;
+      --surface: #161920;
+      --surface-sub: #1e232d;
+      --ink: #f3f4f6;
+      --ink-2: #a1a8b5;
+      --ink-3: #7b8494;
+      --line: #262c38;
+      --line-strong: #374151;
+
+      --ok: #2dd4bf;
+      --ok-bg: rgba(45, 212, 191, 0.10);
+      --ok-line: rgba(45, 212, 191, 0.34);
+
+      --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.11);
+      --bad-line: rgba(248, 113, 113, 0.36);
+
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.10);
+      --warn-line: rgba(251, 191, 36, 0.36);
+
+      --accent: #60a5fa;
+      --accent-bg: rgba(96, 165, 250, 0.13);
+      --accent-line: rgba(96, 165, 250, 0.42);
+
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --dock-bg: rgba(22, 25, 32, 0.94);
+      --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+      --bar-track: #262c38;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0f1115;
+    --surface: #161920;
+    --surface-sub: #1e232d;
+    --ink: #f3f4f6;
+    --ink-2: #a1a8b5;
+    --ink-3: #7b8494;
+    --line: #262c38;
+    --line-strong: #374151;
+
+    --ok: #2dd4bf;
+    --ok-bg: rgba(45, 212, 191, 0.10);
+    --ok-line: rgba(45, 212, 191, 0.34);
+
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, 0.11);
+    --bad-line: rgba(248, 113, 113, 0.36);
+
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.10);
+    --warn-line: rgba(251, 191, 36, 0.36);
+
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.13);
+    --accent-line: rgba(96, 165, 250, 0.42);
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --dock-bg: rgba(22, 25, 32, 0.94);
+    --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+    --bar-track: #262c38;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 20px 24px 160px;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .meta-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--line-strong); }
+  .theme-btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .theme-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+
+  /* Hero: compact so Decisions start on first screen */
+  .hero {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 3.2vw, 31px);
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.025em;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .hero-lead {
+    margin: 0;
+    font-size: 15.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+  .hero-lead strong { color: var(--ink); font-weight: 700; }
+
+  /* KPI 3 numbers */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 15px 18px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .kpi.is-bad { border-top: 3px solid var(--bad); }
+  .kpi.is-warn { border-top: 3px solid var(--warn); }
+  .kpi.is-ok { border-top: 3px solid var(--ok); }
+  .kpi-label { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(24px, 2.7vw, 30px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .kpi.is-ok .kpi-value { color: var(--ok); }
+  .kpi.is-warn .kpi-value { color: var(--warn); }
+  .kpi.is-bad .kpi-value { color: var(--bad); }
+  .kpi-sub { margin-top: 6px; font-size: 12px; line-height: 1.48; color: var(--ink-3); }
+
+  /* Stacked progress bar inside KPI 1 */
+  .stack-bar {
+    display: flex;
+    height: 6px;
+    width: 100%;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--bar-track);
+    margin-top: 9px;
+    gap: 1px;
+  }
+  .seg-ok { background: var(--ok); }
+  .seg-part { background: var(--accent); }
+  .seg-wait { background: var(--line-strong); }
+  .seg-diff { background: var(--warn); }
+  .seg-bad { background: var(--bad); }
+
+  /* Section header */
+  section { margin-top: 32px; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--ink);
+  }
+  .sec-sub { font-size: 13px; color: var(--ink-3); margin: 0; }
+
+  /* Decisions 3 items */
+  .decision-list { display: flex; flex-direction: column; gap: 16px; }
+  .decision-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+  .dec-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .dec-heading { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .dec-code {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .dec-heading h3 {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 800;
+    margin: 0;
+    color: var(--ink);
+  }
+  .rec-chip {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-line);
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .dec-story {
+    margin: 0 0 14px;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+  .dec-story strong { color: var(--ink); font-weight: 700; }
+
+  /* Decision A: Before -> After side by side */
+  .diff-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+    margin-bottom: 14px;
+  }
+  .diff-box {
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 13px 15px;
+    min-width: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .diff-box.is-before { border-left: 3px solid var(--bad); }
+  .diff-box.is-after { border-left: 3px solid var(--ok); }
+  .diff-tag {
+    font-size: 11.5px;
+    font-weight: 800;
+    margin-bottom: 6px;
+    display: block;
+  }
+  .diff-box.is-before .diff-tag { color: var(--bad); }
+  .diff-box.is-after .diff-tag { color: var(--ok); }
+  .diff-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: 18px;
+    user-select: none;
+  }
+  .diff-sub {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .diff-strike { color: var(--bad); text-decoration: line-through; }
+  .diff-keep { color: var(--ok); font-weight: 700; }
+
+  /* Decision B: Structured visual grid */
+  .plan-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .plan-box {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 13px 15px;
+    min-width: 0;
+  }
+  .plan-title {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--ink);
+    margin: 0 0 8px;
+  }
+  .plan-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .plan-list strong { color: var(--ink); font-weight: 700; }
+  .plan-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+    line-height: 1.5;
+  }
+
+  /* Decision C: SVG collision diagram + 2 methods */
+  .svg-frame {
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .svg-cap {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .collision-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .method-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .method-box {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.58;
+    color: var(--ink-2);
+    min-width: 0;
+  }
+  .method-box strong { color: var(--ink); }
+
+  /* Choice buttons */
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choice-btn {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-align: left;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .choice-btn:hover { border-color: var(--accent); }
+  .choice-btn[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .choice-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid var(--line-strong);
+    flex-shrink: 0;
+  }
+  .choice-btn[aria-pressed="true"] .choice-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .choice-rec {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
+  /* Q&A 9 compact rows */
+  .qa-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 6px 20px;
+    box-shadow: var(--shadow);
+  }
+  .qa-row {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 0.9fr) minmax(0, 1.35fr);
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+    align-items: baseline;
+  }
+  .qa-row:first-child { border-top: none; }
+  .qa-time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-3);
+  }
+  .qa-time.is-new { color: var(--bad); }
+  .qa-q {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .qa-a {
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+  .qa-a strong { color: var(--ink); font-weight: 700; }
+  .qa-a .bad-txt { color: var(--bad); font-weight: 700; }
+  .qa-a .warn-txt { color: var(--warn); font-weight: 700; }
+  .qa-a .ok-txt { color: var(--ok); font-weight: 700; }
+  .qa-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  /* Lower priority 2-col: 제가 정한 것 + 아직 못 한 것 */
+  .low-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .low-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    min-width: 0;
+  }
+  .low-panel h3 {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0 0 10px;
+    color: var(--ink);
+  }
+  .low-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .low-list li {
+    padding-left: 12px;
+    position: relative;
+  }
+  .low-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+  .len-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .len-pill {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    background: var(--surface-sub);
+    color: var(--ink-2);
+    border: 1px solid var(--line);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  footer {
+    margin-top: 28px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Sticky decision summary dock */
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    background: var(--dock-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: var(--dock-shadow);
+  }
+  .dock-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 11px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .dock-summary-wrap { min-width: 0; flex: 1; }
+  .dock-label { font-size: 11px; font-weight: 700; color: var(--ink-3); margin-bottom: 2px; }
+  .dock-summary { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+  .dock-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .btn-ghost {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: var(--ink-3); }
+  .btn-copy {
+    appearance: none;
+    border: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-copy:hover { opacity: 0.88; }
+  .btn-copy.copied { background: var(--ok); color: #ffffff; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--surface-sub);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .tip {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 6px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    white-space: nowrap;
+  }
+  .tip.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 760px) {
+    .wrap { padding: 16px 16px 205px; }
+    .kpi-grid,
+    .plan-grid,
+    .method-grid,
+    .low-grid { grid-template-columns: minmax(0, 1fr); }
+    .diff-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .diff-arrow { transform: rotate(90deg); height: 16px; }
+    .qa-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .dock-inner { padding: 10px 16px; flex-direction: column; align-items: stretch; gap: 8px; }
+    .dock-actions { justify-content: flex-end; }
+    .btn-copy { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="meta-line">
+      <span>구현 점검 · 메모리 관리 2차 최종 보고</span>
+      <span class="meta-dot" aria-hidden="true"></span>
+      <span>2026-12-14 23:30</span>
+    </div>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="화면 밝기 전환">다크 모드</button>
+  </header>
+
+  <section class="hero" aria-label="결론과 지금 상태">
+    <h1>영상 만드는 방법은 스킬과 장부로 옮겨졌습니다. 유튜브 쇼츠 메모리는 아직 지우면 안 됩니다</h1>
+    <p class="hero-lead">
+      블로그·맨들러·유튜브 쇼츠의 영상 제작 방법이 프로젝트 폴더 안 스킬과 장부로 옮겨졌습니다.
+      다만 <strong>다른 프로젝트 메모리를 건드리는 것을 막는 장치는 아직 없고</strong>, <strong>한글 폴더 세 곳이 메모리 폴더 하나를 같이 쓰는 문제</strong>를 새로 찾았습니다.
+    </p>
+
+    <div class="kpi-grid" aria-label="지금 상태 숫자 3개">
+      <div class="kpi is-ok">
+        <div class="kpi-label">프로젝트 8곳 대조 (73항목)</div>
+        <div class="kpi-value">반영 37</div>
+        <div class="stack-bar" data-tip="반영 37 · 일부 13 · 답 대기 17 · 표와 다르게 4 · 안 됨 2 (22:55~23:02)" title="반영 37 · 일부 13 · 답 대기 17 · 표와 다르게 4 · 안 됨 2">
+          <div class="seg-ok" style="width: calc(37 / 73 * 100%)"></div>
+          <div class="seg-part" style="width: calc(13 / 73 * 100%)"></div>
+          <div class="seg-wait" style="width: calc(17 / 73 * 100%)"></div>
+          <div class="seg-diff" style="width: calc(4 / 73 * 100%)"></div>
+          <div class="seg-bad" style="width: calc(2 / 73 * 100%)"></div>
+        </div>
+        <div class="kpi-sub">일부 13 · 답 대기 17 · 다르게 4 · 안 됨 2 (22:55~23:02 기준)</div>
+      </div>
+
+      <div class="kpi is-warn">
+        <div class="kpi-label">찾은 결함</div>
+        <div class="kpi-value">18건</div>
+        <div class="kpi-sub">심각 3 · 보통 8 · 사소 7. 심각 1건(맨들러)은 해결됨, 런처 탭 몫 6건 중 1건은 고쳤고 5건(심각 2 포함)은 승인 대기, 10건은 각 탭에 넘김.</div>
+      </div>
+
+      <div class="kpi is-bad">
+        <div class="kpi-label">메모리 폴더 겹침</div>
+        <div class="kpi-value">3곳 → 1곳</div>
+        <div class="kpi-sub">블로그 복귀 프로젝트 · 영상제작 수익화 기획 · 인스타 유튜브 업로드</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 정해 주실 것 3건 (첫 화면에서 바로 보임) -->
+  <section aria-labelledby="dec-heading">
+    <div class="sec-head">
+      <h2 id="dec-heading">정해 주실 것 3건</h2>
+      <p class="sec-sub">각 항목에서 고르시면 맨 아래에 답이 한 줄로 모입니다 · 기본값은 권고안입니다</p>
+    </div>
+
+    <div class="decision-list">
+      <!-- A -->
+      <article class="decision-card" data-decision="A">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">A</span>
+            <h3>런처 탭이 만든 결함 고치기 (Marin 8곳 · 이미지 생성 2곳)</h3>
+          </div>
+          <span class="rec-chip">권고 · 문안대로 고침</span>
+        </div>
+        <p class="dec-story">
+          런처 탭이 대신 고친 Marin 문서·메모리 8곳과 이미지 생성 2곳에서 원문에 없는 해석과 사실과 다른 출처 표시가 나왔습니다.
+          다른 프로젝트 파일이라 다시 승인이 필요합니다(22:39 승인은 그때 한 번).
+          <strong>문안대로 고침</strong>을 고르시면 원문만 남기고 출처 표시를 사실대로 바로잡습니다.
+        </p>
+
+        <div class="diff-grid" aria-label="Marin 확정기준 19줄 지금과 바뀔 것 비교">
+          <div class="diff-box is-before">
+            <span class="diff-tag">지금 · Marin 확정기준.md 19줄</span>
+            <div>
+              <span class="diff-strike">리그 배율 하한 0.70 완화는 사용자에게 묻는 결정이 아니다. 진행해서 결과로 보고한다</span> — 12-12 12:51 "내가 뭘 결정을 하고 왜 하한을 낮추냐고.", 12:52 "일단 진행해봐. 결과로 보고해."
+            </div>
+            <div class="diff-sub">
+              이미지 생성(2곳): 차단 내용의 출처가 <span class="diff-strike">"사용자 결정"</span>으로 적혀 있음
+            </div>
+          </div>
+          <div class="diff-arrow" aria-hidden="true">→</div>
+          <div class="diff-box is-after">
+            <span class="diff-tag">바뀔 것 · 원문과 사실만 남김</span>
+            <div>
+              <span class="diff-keep">리그 배율 하한 0.70 완화 건</span> — 12-12 12:51 "내가 뭘 결정을 하고 왜 하한을 낮추냐고.", 12:52 "일단 진행해봐. 결과로 보고해." <span class="diff-keep">(원문만 적음)</span>
+            </div>
+            <div class="diff-sub">
+              이미지 생성(2곳): 차단 내용은 그대로 두고, 출처 표시만 <span class="diff-keep">"사용자 원문 못 찾음"</span>으로 고침
+            </div>
+          </div>
+        </div>
+
+        <div class="choices" role="group" aria-label="A 결함 고치기 선택">
+          <button type="button" class="choice-btn" data-key="A" data-val="문안대로 고침" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>문안대로 고친다</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="A" data-val="보류" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>보류한다</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- B -->
+      <article class="decision-card" data-decision="B">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">B</span>
+            <h3>메모리 관리 방법 채택 + 막는 장치 만들기</h3>
+          </div>
+          <span class="rec-chip">권고 · 채택</span>
+        </div>
+        <p class="dec-story">
+          지금은 다른 프로젝트 메모리에 쓰거나 승인된 스킬을 고치는 것을 막는 장치가 없고, 메모리에 규칙이 쌓이면 최신과 옛 지침이 부딪힙니다.
+          메모리는 사실만 두는 작은 자리로 관리하고, 기존 런처 검사 기능(<code>handoff.py</code>)에 실수 방지 장치 4개를 합치는 안을 권합니다.
+          <strong>채택</strong>을 고르시면 런처 탭이 코드를 고쳐 옛 방식과 나란히 시험한 뒤 결과를 다시 보고합니다.
+        </p>
+
+        <div class="plan-grid">
+          <div class="plan-box">
+            <h4 class="plan-title">메모리 관리 4줄</h4>
+            <ul class="plan-list">
+              <li><strong>① 내용 구분</strong>: 메모리에는 "지금 이 PC·도구·계정·폴더가 어떻게 되어 있나"만. 하라·하지 마라는 장부, 만드는 방법은 스킬.</li>
+              <li><strong>② 새로 쓸 때</strong>: 색인에서 같은 주제를 찾아 있으면 그 파일을 고침.</li>
+              <li><strong>③ 오래된 것 지우기</strong>: 색인이 25~30줄을 넘거나 큰 작업이 승인으로 끝나면 그 프로젝트 세션이 백업 뒤 지울 목록(중복·낡음·옮김)을 승인받아 지움.</li>
+              <li><strong>④ 읽는 순서</strong>: 자동 장부·색인 → 그 일의 스킬 끝까지 → 걸리는 메모리 본문. 어긋나면 <strong>최신 사용자 지시 → 장부 → 스킬 → 메모리</strong> 순.</li>
+            </ul>
+          </div>
+
+          <div class="plan-box">
+            <h4 class="plan-title">블로그 프로젝트 3층 나누기</h4>
+            <ul class="plan-list">
+              <li><strong>폴더 유지</strong>: 폴더를 쪼개면 연결 경로가 깨지므로 그대로 둠.</li>
+              <li><strong>1층 전용 지침</strong>: 포스팅 프로그램 폴더에는 그 폴더 전용 지침.</li>
+              <li><strong>2층 검증된 스킬</strong>: 끝까지 검증된 제작 절차(영상, 나중에 카드뉴스)만 스킬.</li>
+              <li><strong>3층 색인 5구역</strong>: 글·네이버 / 영상 / 카드뉴스 / 포스팅 앱·자동화·클립 / 공통 도구.</li>
+            </ul>
+          </div>
+
+          <div class="plan-box">
+            <h4 class="plan-title">막는 장치 4개 (기존 <code>handoff.py</code> 통합)</h4>
+            <ul class="plan-list">
+              <li><strong>남의 메모리 쓰기 차단</strong>: 다른 프로젝트 메모리에 쓰려 하면 막기.</li>
+              <li><strong>스킬 보호</strong>: 승인된 스킬 파일을 고치려 하면 승인 창.</li>
+              <li><strong>정리 알림</strong>: 색인이 길어지면 정리 알림.</li>
+              <li><strong>새 폴더 안내</strong>: 지침 없는 새 폴더에서 "다른 프로젝트 문서를 기준으로 쓰기 전에 묻는다" 안내.</li>
+            </ul>
+            <div class="plan-note">※ 셸 명령으로 돌아 쓰는 것까지 완전히 막지는 못함(실수 방지 수준).</div>
+          </div>
+        </div>
+
+        <div class="choices" role="group" aria-label="B 메모리 관리와 장치 선택">
+          <button type="button" class="choice-btn" data-key="B" data-val="채택" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>채택한다</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="B" data-val="관리 방법만 채택(장치 보류)" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>관리 방법만 채택(장치 보류)</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="B" data-val="보류" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>보류한다</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- C -->
+      <article class="decision-card" data-decision="C">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">C</span>
+            <h3>폴더 3곳 메모리 겹침 풀기</h3>
+          </div>
+          <span class="rec-chip">권고 · 방법 1 시험 후 안 되면 방법 2</span>
+        </div>
+        <p class="dec-story">
+          메모리 폴더 이름을 만들 때 경로의 한글을 모두 <code>-</code>로 바꾸기 때문에, 글자 수가 같은 한글 폴더 세 곳이 한 폴더를 같이 쓰고 있습니다.
+          대화 기록 5개는 이미 섞였고 메모리는 아직 0개지만, 한 곳이 메모리를 쓰면 세 곳에 다 들어갑니다.
+          <strong>방법 1을 한 폴더에서 먼저 시험</strong>해 실제로 갈리면 세 곳에 쓰고, 안 되면 확실한 <strong>방법 2(폴더 이름 앞에 영문 붙이기)</strong>로 가는 쪽을 권합니다.
+        </p>
+
+        <div class="svg-frame" aria-label="한글 폴더 세 곳이 메모리 폴더 하나로 모이는 구조 그림">
+          <div class="svg-cap">
+            <span>한글 폴더 3곳이 메모리 폴더 1개로 합쳐지는 구조</span>
+            <span>대화 기록 5개 이미 섞임 · 메모리 0개</span>
+          </div>
+          <svg class="collision-svg" viewBox="0 0 720 186" role="img" aria-label="블로그 복귀 프로젝트, 영상제작 수익화 기획, 인스타 유튜브 업로드 3개 폴더가 한글을 하이픈으로 바꾸는 규칙 때문에 하나의 메모리 폴더로 모이는 그림">
+            <defs>
+              <marker id="arr-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bad)" />
+              </marker>
+            </defs>
+            <!-- Left 3 folders -->
+            <rect x="10" y="12" width="228" height="44" rx="9" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="26" y="39" fill="var(--ink)" font-size="13.5" font-weight="700">1. 블로그 복귀 프로젝트</text>
+
+            <rect x="10" y="71" width="228" height="44" rx="9" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="26" y="98" fill="var(--ink)" font-size="13.5" font-weight="700">2. 영상제작 수익화 기획</text>
+
+            <rect x="10" y="130" width="228" height="44" rx="9" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="26" y="157" fill="var(--ink)" font-size="13.5" font-weight="700">3. 인스타 유튜브 업로드</text>
+
+            <!-- Center rule badge -->
+            <path d="M 238 34 C 295 34, 315 93, 386 93" fill="none" stroke="var(--bad)" stroke-width="2" marker-end="url(#arr-bad)" />
+            <path d="M 238 93 L 386 93" fill="none" stroke="var(--bad)" stroke-width="2" marker-end="url(#arr-bad)" />
+            <path d="M 238 152 C 295 152, 315 93, 386 93" fill="none" stroke="var(--bad)" stroke-width="2" marker-end="url(#arr-bad)" />
+
+            <rect x="262" y="77" width="102" height="32" rx="16" fill="var(--surface)" />
+            <rect x="262" y="77" width="102" height="32" rx="16" fill="var(--bad-bg)" stroke="var(--bad-line)" stroke-width="1" />
+            <text x="313" y="97" text-anchor="middle" fill="var(--bad)" font-size="11.5" font-weight="700">한글 → "-" 변환</text>
+
+            <!-- Right 1 merged folder -->
+            <rect x="394" y="34" width="316" height="118" rx="12" fill="var(--surface)" stroke="var(--bad)" stroke-width="1.8" />
+            <rect x="394" y="34" width="316" height="30" rx="12" fill="var(--bad-bg)" />
+            <rect x="394" y="54" width="316" height="10" fill="var(--bad-bg)" />
+            <text x="410" y="54" fill="var(--bad)" font-size="12.5" font-weight="800">같은 폴더 1개로 합쳐짐</text>
+            <text x="410" y="88" fill="var(--ink)" font-size="12" font-family="var(--font-mono)" font-weight="700">…-Desktop-Claude------------</text>
+            <text x="410" y="112" fill="var(--ink-2)" font-size="12.5">• 대화 기록 5개 이미 한 폴더에 섞임</text>
+            <text x="410" y="133" fill="var(--ink-2)" font-size="12.5">• 메모리 0개 — 한 곳이라도 쓰면 3곳 공유</text>
+          </svg>
+        </div>
+
+        <div class="method-grid">
+          <div class="method-box">
+            <strong>방법 1 · 설정으로 위치 따로 지정 (<code>autoMemoryDirectory</code>)</strong><br>
+            프로젝트마다 메모리 폴더 위치를 따로 지정하는 설정. 공식 문서 검색 요약에 있으나 본문은 직접 못 열었고, 무시된다는 오류 신고가 여럿 있음 <code>[2차]</code>.
+          </div>
+          <div class="method-box">
+            <strong>방법 2 · 폴더 이름 앞에 영문 붙이기</strong><br>
+            예: <code>insta-인스타 유튜브 업로드</code>. 확실히 갈리지만, 그 프로젝트의 옛 대화 기록 폴더와 이어지지 않음.
+          </div>
+        </div>
+
+        <div class="choices" role="group" aria-label="C 폴더 겹침 풀기 선택">
+          <button type="button" class="choice-btn" data-key="C" data-val="방법 1 시험 후 안 되면 방법 2" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>방법 1 먼저 시험, 안 되면 방법 2</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="C" data-val="바로 방법 2(영문 붙이기)" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>바로 방법 2(영문 붙이기)</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="C" data-val="보류" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>보류한다</span>
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 사용자가 물은 것과 답 9개 -->
+  <section aria-labelledby="qa-heading">
+    <div class="sec-head">
+      <h2 id="qa-heading">여쭤보신 9가지에 대한 답</h2>
+      <p class="sec-sub">물은 순서대로 핵심 답과 사실만 짧게 정리했습니다</p>
+    </div>
+
+    <div class="qa-card">
+      <div class="qa-row">
+        <div class="qa-time">22:50</div>
+        <div class="qa-q">1. 각 탭이 의도대로 고쳤나</div>
+        <div class="qa-a">
+          <span class="ok-txt">대부분 반영됐습니다</span> (73항목 중 반영 37, 일부 13, 대기 17).
+          <span class="qa-detail">다만 런처 탭이 직접 고친 Marin·이미지 생성에서 원문에 없는 해석을 덧붙인 줄이 나왔습니다(런처 탭 잘못, 위 A건).</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">22:58</div>
+        <div class="qa-q">2. 예시만 집지 않고 범용으로 하나</div>
+        <div class="qa-a">
+          <span class="warn-txt">규칙에는 있지만 오늘 런처 탭이 어겼습니다.</span>
+          <span class="qa-detail">말씀하신 3곳에만 넘기려다 22:31에 지적받았습니다.</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">22:58</div>
+        <div class="qa-q">3. 총괄 계획 + 제미나이 분담</div>
+        <div class="qa-a">
+          <strong>한 플랜과 분담은 됐습니다.</strong> 다만 <span class="warn-txt">“추천을 검수 뒤에 가져오기”는 안 지켜졌습니다.</span>
+          <span class="qa-detail">블로그 탭과 런처 탭이 어겨 지적받았습니다(블로그 15건 중 7건이 확인 뒤 바뀜).</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">22:58</div>
+        <div class="qa-q">4. 울트라코드·스웜 병렬</div>
+        <div class="qa-a">
+          <strong>2개 탭(유튜브 쇼츠, 인스타)이 썼습니다.</strong>
+          <span class="qa-detail">유튜브 쇼츠 탭은 22:35 “팀은 승인해줄게” 뒤에 워크플로를 띄웠습니다(승인 있음).</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">22:59</div>
+        <div class="qa-q">5. 쓸 기능을 조사해 “쓸까요?” 묻기</div>
+        <div class="qa-a">
+          <span class="bad-txt">거의 안 지켜졌습니다.</span>
+          <span class="qa-detail">일곱 세션 중 2곳만 기능 묻기 스킬을 불렀고, “○○ 기능을 쓸까요?” 꼴 질문은 앞 세션 조사에서 0건이었습니다.</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">23:02</div>
+        <div class="qa-q">6. 남의 메모리를 빌려 고쳐 꼬이나</div>
+        <div class="qa-a">
+          <span class="bad-txt">구조적 위험은 사용자 말씀이 맞습니다.</span>
+          <span class="qa-detail">오늘 밤 프로젝트 탭이 남의 메모리를 고친 일은 0건(이전은 확인 못 함), 읽은 곳은 2곳입니다. 새 폴더 탭(블로그 복귀 프로젝트)이 블로그 영상 스킬을 기준 삼다 22:59 지적받았고, 막는 장치가 없습니다. 실제로 남의 메모리를 고쳐 결함을 만든 것은 런처 탭입니다.</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">23:02</div>
+        <div class="qa-q">7. 며칠 걸린 영상 방법이 사라지나</div>
+        <div class="qa-a">
+          <span class="ok-txt">블로그·맨들러는 메모리를 지워도 남습니다. 유튜브 쇼츠는 아직 아닙니다</span> (프로젝트 폴더 스킬과 장부에 보관).
+          <span class="qa-detail">유튜브 쇼츠는 영상 제작법은 스킬에 있지만, 대본 말투·끝인사·올리기 기준 같은 메모리 8개가 아직 장부·스킬로 옮겨지지 않았습니다. 이 8개를 옮기기 전에는 쇼츠 메모리를 지우면 안 됩니다. 남은 구멍: 세션이 스킬 파일을 고쳐 버리는 것, 생성 전 읽기 강제가 힉스필드와 플로우 영상에만 걸리고 플로우 그림·외부 음성·제미나이 탭에는 안 걸리는 것.</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time">23:02</div>
+        <div class="qa-q">8. 반박할 것이 있으면 반박해 달라</div>
+        <div class="qa-a">
+          <strong>반박할 것은 하나입니다.</strong> “메모리를 주기적으로 지워도 상관없다”에 동의하되, <span class="warn-txt">경로·계정·명령 옵션 같은 도구 사실까지 지우면 다시 조사해야 합니다.</span>
+          <span class="qa-detail">지울 대상은 규칙·중복·낡은 것으로 한정하는 쪽이 맞습니다.</span>
+        </div>
+      </div>
+
+      <div class="qa-row">
+        <div class="qa-time is-new">새 발견</div>
+        <div class="qa-q">9. 묻지 않으셨지만 찾은 문제</div>
+        <div class="qa-a">
+          <span class="bad-txt">글자 수가 같은 한글 폴더 3곳이 메모리 폴더 하나를 같이 씁니다</span> (위 C건).
+          <span class="qa-detail">세 곳의 대화 기록 5개가 이미 한 폴더에 섞여 있고, 메모리는 아직 0개라 섞인 것은 없습니다. 한 곳이 쓰면 세 곳에 다 들어갑니다.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 제가 정한 것 + 아직 못 한 것 -->
+  <section aria-label="정리해 둔 일과 확인 못 한 것">
+    <div class="low-grid">
+      <div class="low-panel">
+        <h3>제가 정한 것 (알리기만)</h3>
+        <ul class="low-list">
+          <li>각 프로젝트 탭 몫의 결함 10건은 해당 탭에 편지로 넘겼습니다(블로그·유튜브 쇼츠·맨들러·사업체·인스타).</li>
+          <li>인스타·블로그 복귀 탭에는 겹침이 풀릴 때까지 메모리에 쓰지 말라고 알렸습니다.</li>
+          <li>런처 재시작과 커밋은 다른 탭 작업이 끝난 뒤 실행 직전에 다시 여쭙겠습니다.</li>
+        </ul>
+      </div>
+
+      <div class="low-panel">
+        <h3>아직 못 한 것 · 확인 못 한 것</h3>
+        <ul class="low-list">
+          <li>오늘 이전 기록에서 남의 메모리를 고친 일이 있었는지는 확인 못 했습니다.</li>
+          <li>블로그 탭이 23:15에 영상 스킬의 확인 대기 10건을 정리한 것은 명시 승인 없이 그 탭이 원문과 전역 규칙으로 정리해 보고한 상태입니다(그 탭 답 23:20). 그 탭에서 확인해 주시면 됩니다.</li>
+          <li>유튜브 쇼츠 메모리 33개는 아직 정리 전입니다(그 탭에서 9건 답 대기).</li>
+          <li>
+            전역 지침 길이 확인:
+            <div class="len-pills">
+              <span class="len-pill">Claude 전역 158줄</span>
+              <span class="len-pill">제미나이 전역 174줄</span>
+              <span class="len-pill">합계 332줄</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>2026-12-14 23:30 구현 점검 및 메모리 관리 2차 최종 보고</span>
+    <span>위 A·B·C 선택 뒤 아래 단추로 답을 한 줄 복사할 수 있습니다</span>
+  </footer>
+</div>
+
+<!-- Sticky decision dock -->
+<div class="dock" role="region" aria-label="선택한 답 한 줄 모음">
+  <div class="dock-inner">
+    <div class="dock-summary-wrap">
+      <div class="dock-label">선택한 답 (한 줄)</div>
+      <div class="dock-summary" id="summaryText"></div>
+    </div>
+    <div class="dock-actions">
+      <button type="button" class="btn-ghost" id="resetBtn">권고대로</button>
+      <button type="button" class="btn-copy" id="copyBtn">답 한 줄 복사</button>
+    </div>
+  </div>
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(function () {
+  var labels = {
+    A: "A 결함 고치기",
+    B: "B 메모리 관리·장치",
+    C: "C 폴더 겹침"
+  };
+
+  var defaults = {
+    A: "문안대로 고침",
+    B: "채택",
+    C: "방법 1 시험 후 안 되면 방법 2"
+  };
+
+  var state = { A: defaults.A, B: defaults.B, C: defaults.C };
+  var summaryEl = document.getElementById("summaryText");
+  var copyBtn = document.getElementById("copyBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var choiceBtns = document.querySelectorAll(".choice-btn");
+
+  function buildSummary() {
+    return ["A", "B", "C"].map(function (k) {
+      return labels[k] + ": " + state[k];
+    }).join(" / ");
+  }
+
+  function syncUI() {
+    choiceBtns.forEach(function (btn) {
+      var k = btn.getAttribute("data-key");
+      var v = btn.getAttribute("data-val");
+      btn.setAttribute("aria-pressed", state[k] === v ? "true" : "false");
+    });
+    summaryEl.textContent = buildSummary();
+  }
+
+  choiceBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state[btn.getAttribute("data-key")] = btn.getAttribute("data-val");
+      syncUI();
+    });
+  });
+
+  resetBtn.addEventListener("click", function () {
+    state.A = defaults.A;
+    state.B = defaults.B;
+    state.C = defaults.C;
+    syncUI();
+  });
+
+  function showCopied() {
+    var prev = copyBtn.textContent;
+    copyBtn.textContent = "복사됨 ✓";
+    copyBtn.classList.add("copied");
+    setTimeout(function () {
+      copyBtn.textContent = prev;
+      copyBtn.classList.remove("copied");
+    }, 1500);
+  }
+
+  copyBtn.addEventListener("click", function () {
+    var text = buildSummary();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(showCopied, function () { fallbackCopy(text); });
+    } else {
+      fallbackCopy(text);
+    }
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showCopied(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // Theme toggle
+  var themeBtn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  var darkQuery = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+
+  function currentTheme() {
+    var manual = root.getAttribute("data-theme");
+    if (manual === "dark" || manual === "light") return manual;
+    return darkQuery && darkQuery.matches ? "dark" : "light";
+  }
+
+  function updateThemeLabel() {
+    themeBtn.textContent = currentTheme() === "dark" ? "라이트 모드" : "다크 모드";
+  }
+
+  themeBtn.addEventListener("click", function () {
+    root.setAttribute("data-theme", currentTheme() === "dark" ? "light" : "dark");
+    updateThemeLabel();
+  });
+
+  if (darkQuery && darkQuery.addEventListener) {
+    darkQuery.addEventListener("change", updateThemeLabel);
+  }
+
+  // Tooltip
+  var tip = document.getElementById("tip");
+  document.querySelectorAll("[data-tip]").forEach(function (el) {
+    el.addEventListener("mousemove", function (e) {
+      tip.textContent = el.getAttribute("data-tip");
+      tip.classList.add("show");
+      var x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 12);
+      var y = Math.max(e.clientY - 34, 8);
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = y + "px";
+    });
+    el.addEventListener("mouseleave", function () { tip.classList.remove("show"); });
+  });
+
+  syncUI();
+  updateThemeLabel();
+})();
+</script>
+<!--report-folder-bar--><div id="rfbar" style="position:fixed;top:12px;right:14px;z-index:2147483647;display:flex;gap:6px;font:600 13px/1 system-ui,sans-serif"><a href="reportfolder:C%3A/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0" title="C:\Users\lacos\Desktop\Claude\claude-cli-launcher\외부오더-보고" style="padding:8px 12px;border-radius:999px;background:#1d1d1f;color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">원본 폴더 열기</a><a href="file:///C:/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0/" target="_blank" style="padding:8px 12px;border-radius:999px;background:#fff;color:#1d1d1f;text-decoration:none;border:1px solid #ddd">파일 목록</a></div><!--/report-folder-bar--></body>
+</html>

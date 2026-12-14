@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A·C는 끝났고, B 막는 장치는 시험까지 마쳐 넣기만 남았습니다 — 3차 결과 보고</title>
+<style>
+  :root {
+    --font-display: "Pretendard", "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+    --font-body: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, Menlo, monospace;
+
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --surface-sub: #f1f3f6;
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --line: #e5e7eb;
+    --line-strong: #d1d5db;
+
+    --ok: #0f766e;
+    --ok-bg: #eefbf9;
+    --ok-line: #99e2d8;
+
+    --bad: #c81e1e;
+    --bad-bg: #fef2f2;
+    --bad-line: #f8b4b4;
+
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-line: #fcd34d;
+
+    --accent: #1d4ed8;
+    --accent-bg: #eff6ff;
+    --accent-line: #93c5fd;
+
+    --shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+    --dock-bg: rgba(255, 255, 255, 0.94);
+    --dock-shadow: 0 -6px 24px rgba(17, 24, 39, 0.08);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115;
+      --surface: #161920;
+      --surface-sub: #1e232d;
+      --ink: #f3f4f6;
+      --ink-2: #a1a8b5;
+      --ink-3: #7b8494;
+      --line: #262c38;
+      --line-strong: #374151;
+
+      --ok: #2dd4bf;
+      --ok-bg: rgba(45, 212, 191, 0.10);
+      --ok-line: rgba(45, 212, 191, 0.34);
+
+      --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.11);
+      --bad-line: rgba(248, 113, 113, 0.36);
+
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.10);
+      --warn-line: rgba(251, 191, 36, 0.36);
+
+      --accent: #60a5fa;
+      --accent-bg: rgba(96, 165, 250, 0.13);
+      --accent-line: rgba(96, 165, 250, 0.42);
+
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --dock-bg: rgba(22, 25, 32, 0.94);
+      --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0f1115;
+    --surface: #161920;
+    --surface-sub: #1e232d;
+    --ink: #f3f4f6;
+    --ink-2: #a1a8b5;
+    --ink-3: #7b8494;
+    --line: #262c38;
+    --line-strong: #374151;
+
+    --ok: #2dd4bf;
+    --ok-bg: rgba(45, 212, 191, 0.10);
+    --ok-line: rgba(45, 212, 191, 0.34);
+
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, 0.11);
+    --bad-line: rgba(248, 113, 113, 0.36);
+
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.10);
+    --warn-line: rgba(251, 191, 36, 0.36);
+
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.13);
+    --accent-line: rgba(96, 165, 250, 0.42);
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --dock-bg: rgba(22, 25, 32, 0.94);
+    --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .wrap {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: 20px 24px 150px;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .meta-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--line-strong); }
+  .theme-btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .theme-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+
+  /* Hero */
+  .hero {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 3.2vw, 31px);
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.025em;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .hero-lead {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.66;
+    color: var(--ink-2);
+  }
+  .hero-lead strong { color: var(--ink); font-weight: 700; }
+
+  /* KPI 3 numbers */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 15px 18px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .kpi.is-ok { border-top: 3px solid var(--ok); }
+  .kpi.is-warn { border-top: 3px solid var(--warn); }
+  .kpi-label { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(24px, 2.7vw, 30px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .kpi.is-ok .kpi-value { color: var(--ok); }
+  .kpi.is-warn .kpi-value { color: var(--warn); }
+  .kpi-sub { margin-top: 6px; font-size: 12px; line-height: 1.48; color: var(--ink-3); }
+
+  /* Section header */
+  section { margin-top: 30px; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--ink);
+  }
+  .sec-sub { font-size: 13px; color: var(--ink-3); margin: 0; }
+
+  /* Primary decision card (on first screen) */
+  .decision-card {
+    background: var(--surface);
+    border: 1px solid var(--accent-line);
+    border-left: 4px solid var(--accent);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+  .dec-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .dec-top h3 {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0;
+    color: var(--ink);
+  }
+  .rec-chip {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-line);
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .dec-story {
+    margin: 0 0 14px;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+  .dec-story strong { color: var(--ink); font-weight: 700; }
+
+  .impact-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .impact-box {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+  .impact-box strong { color: var(--ink); display: block; margin-bottom: 4px; font-size: 12.5px; }
+
+  /* Choice buttons */
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choice-btn {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-align: left;
+  }
+  .choice-btn:hover { border-color: var(--accent); }
+  .choice-btn[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .choice-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid var(--line-strong);
+    flex-shrink: 0;
+  }
+  .choice-btn[aria-pressed="true"] .choice-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .choice-rec {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
+  /* Login warning banner */
+  .alert-bar {
+    margin-top: 20px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    border-radius: 10px;
+    padding: 11px 16px;
+    font-size: 13.5px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .alert-tag {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--warn);
+    margin-right: 6px;
+  }
+
+  /* Done cards: A & C */
+  .two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 16px;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .panel h3 {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0;
+    color: var(--ink);
+  }
+  .done-pill {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .clean-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+  .clean-list strong { color: var(--ink); font-weight: 700; }
+  .muted-note {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--ink-3);
+    line-height: 1.5;
+  }
+
+  /* SVG split diagram for C */
+  .svg-box {
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .split-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Guard 4 items + Pass vs Ask examples */
+  .guard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .example-box {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .example-box:last-child { margin-bottom: 0; }
+  .example-box.is-pass { border-left: 3px solid var(--ok); }
+  .example-box.is-ask { border-left: 3px solid var(--warn); }
+  .ex-title {
+    font-size: 12px;
+    font-weight: 800;
+    display: block;
+    margin-bottom: 5px;
+  }
+  .example-box.is-pass .ex-title { color: var(--ok); }
+  .example-box.is-ask .ex-title { color: var(--warn); }
+
+  /* Known limits (4 lines) */
+  .limits-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 20px;
+  }
+  .limits-panel h3 {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0 0 10px;
+    color: var(--ink);
+  }
+  .limits-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .limits-list li { padding-left: 12px; position: relative; }
+  .limits-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+
+  footer {
+    margin-top: 26px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Sticky dock */
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    background: var(--dock-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: var(--dock-shadow);
+  }
+  .dock-inner {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: 11px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .dock-summary-wrap { min-width: 0; flex: 1; }
+  .dock-label { font-size: 11px; font-weight: 700; color: var(--ink-3); margin-bottom: 2px; }
+  .dock-summary { font-size: 13.5px; font-weight: 700; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+  .dock-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .btn-copy {
+    appearance: none;
+    border: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 10px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-copy:hover { opacity: 0.88; }
+  .btn-copy.copied { background: var(--ok); color: #ffffff; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--surface-sub);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 760px) {
+    .wrap { padding: 16px 16px 190px; }
+    .kpi-grid,
+    .impact-grid,
+    .two-col,
+    .guard-grid { grid-template-columns: minmax(0, 1fr); }
+    .dock-inner { padding: 10px 16px; flex-direction: column; align-items: stretch; gap: 8px; }
+    .btn-copy { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="meta-line">
+      <span>구현 점검 · 메모리 보호 장치 3차 결과 보고</span>
+      <span class="meta-dot" aria-hidden="true"></span>
+      <span>2026-12-14 23:58</span>
+    </div>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="화면 밝기 전환">다크 모드</button>
+  </header>
+
+  <section class="hero" aria-label="결론과 상태">
+    <h1>A·C는 끝났고, B 막는 장치는 시험까지 마쳐 넣기만 남았습니다</h1>
+    <p class="hero-lead">
+      Marin·이미지 생성 문구 수정(<strong>A</strong>)과 한글 폴더 세 곳의 메모리 분리(<strong>C</strong>)를 마쳤습니다.
+      막는 장치(<strong>B</strong>)는 제미나이와 에이전트 3명이 뚫어 본 뒤 다시 짜 55가지 시험을 모두 통과했고, 주무시는 동안 다른 탭이 멈추지 않게 넣지 않고 기다리고 있습니다.
+    </p>
+
+    <div class="kpi-grid" aria-label="지금 상태 숫자 3개">
+      <div class="kpi is-ok">
+        <div class="kpi-label">끝난 것</div>
+        <div class="kpi-value">2건</div>
+        <div class="kpi-sub">A 문구 수정 완료 · C 폴더 3곳 메모리 분리 완료</div>
+      </div>
+      <div class="kpi is-ok">
+        <div class="kpi-label">장치 시험 통과</div>
+        <div class="kpi-value">55 / 55</div>
+        <div class="kpi-sub">그대로 통과 31 · 승인 창 21 · 기존 막기 3</div>
+      </div>
+      <div class="kpi is-warn">
+        <div class="kpi-label">기다리는 결정</div>
+        <div class="kpi-value">1건</div>
+        <div class="kpi-sub">B 막는 장치를 지금 실제 자리에 넣을지</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 정해 주실 것 1건 (첫 화면에 노출) -->
+  <section aria-labelledby="dec-heading">
+    <div class="sec-head">
+      <h2 id="dec-heading">정해 주실 것 1건</h2>
+      <p class="sec-sub">고르시면 맨 아래 단추로 답을 한 줄 복사할 수 있습니다</p>
+    </div>
+
+    <article class="decision-card">
+      <div class="dec-top">
+        <h3>B 막는 장치를 지금 실제 자리에 넣을까요?</h3>
+        <span class="rec-chip">권고 · 지금 넣는다</span>
+      </div>
+      <p class="dec-story">
+        후보 파일 시험까지 끝났지만 실제 자리에 넣는 즉시 열려 있는 모든 탭에 적용되므로, 돌아오신 뒤 확인받고 넣으려고 멈춰 두었습니다.
+        <strong>지금 넣는다</strong>를 고르시면 장치를 실제 자리에 적용하고, 이어서 메모리 관리 안내서 적용·런처 재시작·커밋을 차례로 여쭙겠습니다.
+      </p>
+
+      <div class="impact-grid">
+        <div class="impact-box">
+          <strong>넣으면 바로 달라지는 것</strong>
+          넣는 즉시 열려 있는 모든 탭에 적용됩니다. 남의 프로젝트 메모리나 이미 있는 스킬 파일을 고치려 할 때만 승인 창이 뜨고, 한 번 허용한 대상은 같은 세션에서 30분 동안 다시 묻지 않습니다.
+        </div>
+        <div class="impact-box">
+          <strong>이어서 차례로 진행할 일</strong>
+          ① 메모리 관리 안내서 초안 적용 ② 런처 재시작 ③ 커밋 — 세 가지는 장치를 넣은 뒤 차례로 여쭙고 진행합니다.
+        </div>
+      </div>
+
+      <div class="choices" role="group" aria-label="B 막는 장치 적용 선택">
+        <button type="button" class="choice-btn" data-val="B 막는 장치: 지금 넣는다" aria-pressed="true">
+          <span class="choice-dot" aria-hidden="true"></span>
+          <span>지금 넣는다</span>
+          <span class="choice-rec">권고</span>
+        </button>
+        <button type="button" class="choice-btn" data-val="B 막는 장치: 안내서 초안부터 본다" aria-pressed="false">
+          <span class="choice-dot" aria-hidden="true"></span>
+          <span>안내서 초안부터 본다</span>
+        </button>
+        <button type="button" class="choice-btn" data-val="B 막는 장치: 보류" aria-pressed="false">
+          <span class="choice-dot" aria-hidden="true"></span>
+          <span>보류</span>
+        </button>
+      </div>
+    </article>
+
+    <div class="alert-bar" role="note">
+      <div>
+        <span class="alert-tag">로그인 알림</span>
+        로그인이 12-16까지 언제든 끊길 수 있다는 경고가 떴습니다 — <code>claude auth login</code> 한 번이 필요합니다.
+      </div>
+    </div>
+  </section>
+
+  <!-- A & C 끝난 것 -->
+  <section aria-labelledby="done-heading">
+    <div class="sec-head">
+      <h2 id="done-heading">이미 끝낸 것 (A · C)</h2>
+      <p class="sec-sub">23:31 승인 뒤 바로 적용하고 결과를 확인했습니다</p>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>A. Marin · 이미지 생성 문구 수정</h3>
+          <span class="done-pill">완료 (23:33)</span>
+        </div>
+        <ul class="clean-list">
+          <li><strong>Marin</strong>: <code>확정기준.md</code> 19줄, 메모리 5개(<code>project-v15-arm-decisions</code>·<code>sketch-motion-first</code>·<code>gemini-review</code>·<code>unity-real-motion</code>·<code>iterate-until-done</code>), <code>MEMORY.md</code> 제목 3줄, 작업히스토리의 끊긴 링크 17개(8줄)를 글자로 정리했습니다.</li>
+          <li><strong>이미지 생성</strong>: <code>확정기준.md</code> 10줄과 메모리 <code>project-local-image-studio.md</code> 15줄의 출처 표시만 고쳤습니다. 차단 내용은 그대로 두었습니다.</li>
+        </ul>
+        <p class="muted-note">※ <code>iterate-until-done</code>의 빠진 작성 정보는 값을 알 수 없어 지어 넣지 않았습니다. 고치기 전 원본은 백업해 두었습니다.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>C. 한글 폴더 3곳 메모리 분리</h3>
+          <span class="done-pill">완료 · 실측 확인 (23:34)</span>
+        </div>
+
+        <div class="svg-box" aria-label="폴더 3개가 각자 메모리 폴더로 분리된 그림">
+          <svg class="split-svg" viewBox="0 0 540 156" role="img" aria-label="블로그 복귀 프로젝트, 영상제작 수익화 기획, 인스타 유튜브 업로드 3개 폴더가 autoMemoryDirectory 설정으로 각자 다른 메모리 폴더에 연결된 그림">
+            <defs>
+              <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)" />
+              </marker>
+            </defs>
+            <!-- Row 1 -->
+            <rect x="6" y="10" width="186" height="36" rx="8" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="18" y="33" fill="var(--ink)" font-size="12.5" font-weight="700">1. 블로그 복귀 프로젝트</text>
+            <line x1="192" y1="28" x2="264" y2="28" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)" />
+            <rect x="272" y="10" width="262" height="36" rx="8" fill="var(--ok-bg)" stroke="var(--ok-line)" stroke-width="1.2" />
+            <text x="284" y="32" fill="var(--ok)" font-size="11.5" font-family="var(--font-mono)" font-weight="700">project-memory/블로그 복귀…/memory</text>
+
+            <!-- Row 2 -->
+            <rect x="6" y="60" width="186" height="36" rx="8" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="18" y="83" fill="var(--ink)" font-size="12.5" font-weight="700">2. 영상제작 수익화 기획</text>
+            <line x1="192" y1="78" x2="264" y2="78" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)" />
+            <rect x="272" y="60" width="262" height="36" rx="8" fill="var(--ok-bg)" stroke="var(--ok-line)" stroke-width="1.2" />
+            <text x="284" y="82" fill="var(--ok)" font-size="11.5" font-family="var(--font-mono)" font-weight="700">project-memory/영상제작 수익화…/memory</text>
+
+            <!-- Row 3 -->
+            <rect x="6" y="110" width="186" height="36" rx="8" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.2" />
+            <text x="18" y="133" fill="var(--ink)" font-size="12.5" font-weight="700">3. 인스타 유튜브 업로드</text>
+            <line x1="192" y1="128" x2="264" y2="128" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)" />
+            <rect x="272" y="110" width="262" height="36" rx="8" fill="var(--ok-bg)" stroke="var(--ok-line)" stroke-width="1.2" />
+            <text x="284" y="132" fill="var(--ok)" font-size="11.5" font-family="var(--font-mono)" font-weight="700">project-memory/인스타 유튜브…/memory</text>
+          </svg>
+        </div>
+
+        <ul class="clean-list">
+          <li>폴더 이름은 바꾸지 않고, 세 곳의 <code>.claude/settings.local.json</code>에 <code>autoMemoryDirectory</code>를 넣어 각자 다른 폴더를 쓰는 것을 직접 확인했습니다(Claude Code 2.1.330).</li>
+        </ul>
+        <p class="muted-note">※ 이미 열려 있는 탭(<code>#9</code>, <code>#14</code>)은 새 세션부터 적용됩니다. 대화 기록은 옛 폴더에 같이 쌓이고 메모리만 갈립니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 장치 4개가 하는 일 -->
+  <section aria-labelledby="guard-heading">
+    <div class="sec-head">
+      <h2 id="guard-heading">B 막는 장치 4개가 하는 일</h2>
+      <p class="sec-sub">읽기는 그대로 통과시키고, 남의 메모리·스킬을 고치려 할 때만 묻습니다</p>
+    </div>
+
+    <div class="guard-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>장치 4가지</h3>
+        </div>
+        <ul class="clean-list">
+          <li><strong>1. 남의 메모리 쓰기 확인</strong>: 다른 프로젝트 메모리에 쓰려 할 때만 승인 창을 띄웁니다(무조건 막지 않음). 같은 프로젝트를 <code>G:</code>·하위 폴더·작업 사본·지정 폴더에서 쓰는 것은 통과합니다.</li>
+          <li><strong>2. 이미 있는 스킬 파일 보호</strong>: <code>SKILL.md</code>를 고치려 할 때 승인 창을 띄웁니다. 새로 만드는 것은 통과합니다.</li>
+          <li><strong>3. 30분 재확인 면제</strong>: 한 번 허용해 실제로 고친 대상은 같은 세션에서 30분 동안 다시 묻지 않습니다.</li>
+          <li><strong>4. 세션 시작·색인 안내</strong>: 색인이 30줄을 넘으면 정리 알림, 지침 없는 새 폴더면 "다른 프로젝트 문서를 기준 삼기 전에 묻는다" 안내, 새 메모리가 색인에 없으면 "사실·도구만" 안내를 띄웁니다.</li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>통과 vs 승인 창 예시</h3>
+        </div>
+        <div class="example-box is-pass">
+          <span class="ex-title">그대로 통과 (승인 창 안 뜸)</span>
+          • 다른 프로젝트 메모리를 읽거나 검색하거나, 편지 글에 경로를 적기<br>
+          • 자기 프로젝트를 <code>G:</code> 드라이브·하위 폴더·설정 폴더에서 수정하기<br>
+          • 새 스킬 파일(<code>SKILL.md</code>)을 처음 만들기
+        </div>
+        <div class="example-box is-ask">
+          <span class="ex-title">승인 창이 뜸 (직접 허용해야 실행)</span>
+          • 다른 프로젝트의 메모리 파일을 편집·저장·삭제하기<br>
+          • 이미 있는 스킬 파일(<code>SKILL.md</code>)을 고치기<br>
+          • 셸·REPL 명령으로 남의 프로젝트 메모리 경로에 직접 쓰기
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 알고도 남긴 것 4줄 -->
+  <section aria-label="알고도 남긴 것">
+    <div class="limits-panel">
+      <h3>알고도 남긴 것 (4줄)</h3>
+      <ul class="limits-list">
+        <li>셸에서 폴더를 옮긴 뒤 상대 경로로 쓰기, 프로젝트 폴더째 지우기, 파이썬 파일 쓰기(<code>open(…,'w')</code>), 일부 PowerShell 별칭은 못 잡습니다(실수 방지 수준).</li>
+        <li>REPL을 검사 대상에 더하면 REPL 호출마다 검사가 한 번 더 돕니다(측정 약 0.44초).</li>
+        <li>바탕화면 경로로 연 세션이 같은 프로젝트의 <code>G:</code> 쪽 메모리 폴더를 고치면 승인 창이 뜹니다(안전한 쪽 오류).</li>
+        <li>셸·REPL로 쓴 메모리에는 "사실·도구만" 안내가 바로 뜨지 않고 다음 세션 시작 점검에서 잡힙니다. (참고: 훅 등록 변경은 새 세션부터, <code>handoff.py</code>는 넣는 즉시 열린 모든 탭에 적용됩니다.)</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>2026-12-14 23:58 3차 결과 보고 · 2차 후보는 55가지 시험 통과(재검토 전)</span>
+    <span>위 선택지를 고른 뒤 아래 단추로 답을 복사해 주세요</span>
+  </footer>
+</div>
+
+<!-- Sticky dock -->
+<div class="dock" role="region" aria-label="선택한 답 한 줄 복사">
+  <div class="dock-inner">
+    <div class="dock-summary-wrap">
+      <div class="dock-label">선택한 답 (한 줄)</div>
+      <div class="dock-summary" id="summaryText">B 막는 장치: 지금 넣는다</div>
+    </div>
+    <div class="dock-actions">
+      <button type="button" class="btn-copy" id="copyBtn">답 한 줄 복사</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var selected = "B 막는 장치: 지금 넣는다";
+  var summaryEl = document.getElementById("summaryText");
+  var copyBtn = document.getElementById("copyBtn");
+  var choiceBtns = document.querySelectorAll(".choice-btn");
+
+  function syncUI() {
+    choiceBtns.forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-val") === selected ? "true" : "false");
+    });
+    summaryEl.textContent = selected;
+  }
+
+  choiceBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      selected = btn.getAttribute("data-val");
+      syncUI();
+    });
+  });
+
+  function showCopied() {
+    var prev = copyBtn.textContent;
+    copyBtn.textContent = "복사됨 ✓";
+    copyBtn.classList.add("copied");
+    setTimeout(function () {
+      copyBtn.textContent = prev;
+      copyBtn.classList.remove("copied");
+    }, 1500);
+  }
+
+  copyBtn.addEventListener("click", function () {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(selected).then(showCopied, function () { fallbackCopy(selected); });
+    } else {
+      fallbackCopy(selected);
+    }
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showCopied(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  var themeBtn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  var darkQuery = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+
+  function currentTheme() {
+    var manual = root.getAttribute("data-theme");
+    if (manual === "dark" || manual === "light") return manual;
+    return darkQuery && darkQuery.matches ? "dark" : "light";
+  }
+
+  function updateThemeLabel() {
+    themeBtn.textContent = currentTheme() === "dark" ? "라이트 모드" : "다크 모드";
+  }
+
+  themeBtn.addEventListener("click", function () {
+    root.setAttribute("data-theme", currentTheme() === "dark" ? "light" : "dark");
+    updateThemeLabel();
+  });
+
+  if (darkQuery && darkQuery.addEventListener) {
+    darkQuery.addEventListener("change", updateThemeLabel);
+  }
+
+  syncUI();
+  updateThemeLabel();
+})();
+</script>
+<!--report-folder-bar--><div id="rfbar" style="position:fixed;top:12px;right:14px;z-index:2147483647;display:flex;gap:6px;font:600 13px/1 system-ui,sans-serif"><a href="reportfolder:C%3A/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0" title="C:\Users\lacos\Desktop\Claude\claude-cli-launcher\외부오더-보고" style="padding:8px 12px;border-radius:999px;background:#1d1d1f;color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">원본 폴더 열기</a><a href="file:///C:/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0/" target="_blank" style="padding:8px 12px;border-radius:999px;background:#fff;color:#1d1d1f;text-decoration:none;border:1px solid #ddd">파일 목록</a></div><!--/report-folder-bar--></body>
+</html>
