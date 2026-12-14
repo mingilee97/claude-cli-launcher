@@ -3812,6 +3812,20 @@ class Launcher {
     const string PathCh = @"[^""'\x60\r\n<>|*?\[\]{}]";
     const string PathHead = @"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|(?<![\w./:-])/[a-zA-Z]/)";
     static readonly Regex ReMdPath = new Regex(PathHead + PathCh + @"{1,260}?\.md(?![\w.-])", RegexOptions.IgnoreCase, ReLimit);
+    // 셸·REPL 명령에 상대 경로로 적힌 문서(cat guides/요령.md, guides/*.md). 파일 도구를 안 거친 읽기도 인계 목록에 올린다(12-14 실제 런처 시험: "규칙·지침 파일: 찾지 못함").
+    static readonly Regex ReRelMd = new Regex(@"(?<![\w/\\:.~$-])((?:\.{1,2}[\\/])?[^\s""'\x60<>|;()$,=:\[\]{}]{1,200}?\.md)(?![\w.-])", RegexOptions.IgnoreCase, ReLimit);
+    static IEnumerable<string> GlobMd(string rel, string dir) {
+        var res = new List<string>();
+        try {
+            if (string.IsNullOrEmpty(dir)) return res;
+            string p = rel.Replace('\\', '/'); int cut = p.LastIndexOf('/');
+            string sub = cut < 0 ? "" : p.Substring(0, cut), pat = cut < 0 ? p : p.Substring(cut + 1);
+            if (sub.IndexOf('*') >= 0 || sub.IndexOf('?') >= 0 || sub.Contains("..")) return res;
+            string d = System.IO.Path.Combine(dir, sub); if (!Directory.Exists(d)) return res;
+            foreach (var f in Directory.GetFiles(d, pat).Take(10)) res.Add(f);
+        } catch { }
+        return res;
+    }
     static readonly Regex ReSkillPath = new Regex(PathHead + PathCh + @"{0,200}?[\\/]skills[\\/][^\\/\s()""'\x60<>|*?\[\]{}]{1,100}", RegexOptions.IgnoreCase, ReLimit);
     static readonly Regex ReSkillCall = new Regex(@"tools\.Skill\(\s*\{\s*skill\s*:\s*[""'\x60]([^""'\x60\r\n]{1,100})", RegexOptions.None, ReLimit);
     static readonly Regex ReDocCall = new Regex(@"\b(write|edit|file)\(\s*[""'\x60]([^""'\x60\r\n]{1,260}?\.md)[""'\x60]", RegexOptions.None, ReLimit);
@@ -4009,6 +4023,7 @@ class Launcher {
                 foreach (Match m in ReSkillPath.Matches(s)) addSkill(m.Value);
                 foreach (Match m in ReDocCall.Matches(s)) addDoc(m.Groups[2].Value, m.Groups[1].Value != "file", true, true);
                 foreach (Match m in ReMdPath.Matches(s)) addDoc(m.Value, ShellWrites(s, LastPathAt(m)), false, false);
+                if (s.IndexOf("lmsg.js", StringComparison.Ordinal) < 0) foreach (Match m in ReRelMd.Matches(s)) { string v = m.Groups[1].Value; if (v.IndexOf('*') >= 0) { foreach (var g in GlobMd(v, dir)) addDoc(g, false, false, false); } else addDoc(v, false, true, false); }
             } catch (RegexMatchTimeoutException) { }
         };
         Action<object> walk = null;
@@ -4230,7 +4245,7 @@ class Launcher {
             add("# " + g.Item2 + " " + ls.Count + "개"); int shown = 0;
             foreach (var l in ls) {
                 string s = l.Length > 300 ? l.Substring(0, 300) + " …" : l; if (left - s.Length < 200) break; add(s); shown++;
-                List<string> el; if (g.Item1 == "진행" && extras.TryGetValue(li[shown - 1], out el)) foreach (var e in el.Take(10)) { string es = e.Length > 300 ? e.Substring(0, 300) + " …" : e; if (left - es.Length < max / 3) break; add(es); }
+                List<string> el; if (g.Item1 == "진행" && extras.TryGetValue(li[shown - 1], out el)) { int en = 0; foreach (var e in el.Take(10)) { string es = e.Length > 300 ? e.Substring(0, 300) + " …" : e; if (left - es.Length < max / 3) break; add(es); en++; } if (en < el.Count) add("      (이 단계에 딸린 줄 " + (el.Count - en) + "개 더 있음 — 플랜 파일에서 이 단계 아래를 끝까지 읽는다)"); }
             }
             if (shown < ls.Count) add("  …외 " + (ls.Count - shown) + "개(플랜 파일에)");
         }

@@ -1,0 +1,72 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/handoff/handoff.py\" hook-session-start",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/handoff/handoff.py\" hook-context",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/handoff/handoff.py\" hook-context",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|REPL",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/handoff/handoff.py\" hook-guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__higgsfield__.*|Bash|PowerShell|REPL",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/hooks/video-recipe-gate.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/lacos/AppData/Local/Programs/Python/Python311/python.exe\" -X utf8 \"C:/Users/lacos/.claude/handoff/handoff.py\" hook-lint",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

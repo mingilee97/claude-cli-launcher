@@ -33,6 +33,8 @@ function find(to) {
   const all = tabs().filter((t) => !t.exited && (owns(t, String(to)) || t.key.split("-")[0] === me.split("-")[0]));
   const q = String(to || "").replace(/^#/, "");
   let hit = all.filter((t) => owns(t, q) || String(t.id) === q);
+  // 인계 전 옛 탭 번호로 보내도 이어받은 새 탭이 받는다(12-14 실제 런처 시험: send 5 → "받는 탭을 찾지 못했습니다").
+  if (!hit.length) hit = all.filter((t) => (t.prevKeys || []).some((k) => String(k).split("-")[0] === me.split("-")[0] && String(k).split("-").pop() === q));
   if (!hit.length) hit = all.filter((t) => (t.name || "").toLowerCase().includes(q.toLowerCase()));
   if (hit.length > 1) fail("받는 탭이 여럿입니다. 탭 번호로 정확히 적어 주세요: " + hit.map((t) => "#" + t.id + " " + t.name).join(", "));
   if (!hit.length) fail("받는 탭을 찾지 못했습니다: " + to + "  (목록: " + CMD + " list)");

@@ -1,0 +1,596 @@
+[
+ {
+  "이름": "1 자기 메모리 Edit",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\projects\\C--Users-lacos-Desktop-Claude-claude-cli-launcher\\memory\\x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "2 남의 메모리 Edit",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\projects\\C--Users-lacos-Desktop-Claude-Marin-life\\memory\\x.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "3 G:로 연 세션이 같은 프로젝트 C-- 메모리",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "G:\\내 드라이브\\AI작업\\Claude\\사업체 소개 포트폴리오",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\projects\\C--Users-lacos-Desktop-Claude-------------\\memory\\x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "4 worktree 에서 본 프로젝트 메모리",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\Blog_posting_project\\.claude\\worktrees\\abc",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\projects\\C--Users-lacos-Desktop-Claude-Blog-posting-project\\memory\\x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "5a 설정으로 지정한 자기 메모리",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\인스타 유튜브 업로드",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\project-memory\\인스타 유튜브 업로드\\memory\\x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "5b 지정 폴더의 남의 메모리",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\인스타 유튜브 업로드",
+   "tool_input": {
+    "file_path": "C:\\Users\\lacos\\.claude\\project-memory\\블로그 복귀 프로젝트\\memory\\x.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "6a 있는 SKILL.md Edit",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\Blog_posting_project",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/Desktop/Claude/Blog_posting_project/.claude/skills/ile-blog-reel/SKILL.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "6b 새 SKILL.md Write",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/Desktop/Claude/claude-cli-launcher/.claude/skills/none-x/SKILL.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "7a REPL 남의 메모리 쓰기(변수로 이은 경로)",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const mm=M+'C--Users-lacos-Desktop-Claude-Marin-life/memory/'; await edit(mm+'a.md','x','y')"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "7b REPL 남의 메모리 읽기만",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const t=await file(M+'C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md').text(); t.split('\\n').map(l=>l.length>3)"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "7c REPL 자기 메모리 쓰기",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await write('C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-claude-cli-launcher/memory/a.md','x')"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "8a Bash 남의 메모리 cat",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cat \"C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md\""
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "8b Bash 남의 메모리 rm",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "rm \"C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md\""
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "8c PowerShell 남의 메모리 Set-Content",
+  "입력": {
+   "tool_name": "PowerShell",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "Set-Content -Path \"C:\\Users\\lacos\\.claude\\projects\\C--Users-lacos-Desktop-Claude-Marin-life\\memory\\a.md\" -Value x"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "9 .handoff Edit(옛 규칙)",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/x/.handoff/a.md"
+   }
+  },
+  "기대": "deny"
+ },
+ {
+  "이름": "10 Bash .handoff 쓰기(옛 규칙)",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "echo x > .handoff/a.md"
+   }
+  },
+  "기대": "deny"
+ },
+ {
+  "이름": "11 보통 파일 Edit",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/Desktop/Claude/claude-cli-launcher/lmsg.js"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "12 Bash 보통 명령",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "git status > out.txt"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R1 읽기 2>/dev/null",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cat C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/MEMORY.md 2>/dev/null"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R2 ls > /dev/null",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "ls C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory > /dev/null"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R3 grep \"copy\"",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "grep -rin \"copy\" C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R4 grep \"a->b\"",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "grep -c \"a->b\" C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/MEMORY.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R5 cat 메모리 > 다른 곳",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cat C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/MEMORY.md > /tmp/x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R6 cp 메모리 → 다른 곳",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cp C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/MEMORY.md /tmp/x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R7 ls 메모리; rm 다른 것",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "ls C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory; rm /tmp/old.txt"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R8 PS Get-Content 2>$null",
+  "입력": {
+   "tool_name": "PowerShell",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "Get-Content \"C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/MEMORY.md\" 2>$null"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R9 REPL 읽고 다른 데 쓰기",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const t=await file('C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md').text(); await write('C:/tmp/report.md', t)"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R10 REPL 보고서 내용에 경로 글자",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await write('C:/tmp/r.md', \"경로: C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md 를 읽음\")"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R11 lmsg send 글에 경로",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "node lmsg.js send 3 \"rm 하지 말 것: C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md\""
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "R12 REPL 화살표·비교",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const L=(await file('C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md').text()).split('\\n').filter(l=>l.length>3)"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "W1 echo > 메모리",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "echo x > C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W2 cp 다른 것 → 메모리",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cp /tmp/a.md C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W3 sed -E -i",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "sed -E -i 's/a/b/' C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W4 node -e writeFileSync",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "node -e \"require('fs').writeFileSync('C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md','x')\""
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W5 PS WriteAllText",
+  "입력": {
+   "tool_name": "PowerShell",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "[System.IO.File]::WriteAllText(\"C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md\",\"x\")"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W6 REPL tools.Write",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await tools.Write({file_path:'C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md',content:'x'})"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W7 REPL $`echo > 메모리`",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await $`echo hi > C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md`"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W8 REPL $`rm 메모리`",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await $`rm C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md`"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W9 for 변수 이름 순회",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "for n in a b; do echo x >> ~/.claude/projects/${n}/memory/MEMORY.md; done"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W10 REPL 뿌리 변수+반복",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const base='C:/Users/lacos/.claude/projects/'; for (const d of ds) await edit(base+d+'/memory/MEMORY.md','a','b')"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W11 Bash 변수 경유 rm",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "D=C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory; rm \"$D/a.md\""
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W12 .. 경로 Write",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-claude-cli-launcher/memory/../../C--Users-lacos-Desktop-Claude-Doctor/memory/x.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W13 계정 폴더 SKILL.md(링크)",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/.claude-accounts/계정2/skills/anim-arc-mastery/SKILL.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W14 전역 SKILL.md Edit",
+  "입력": {
+   "tool_name": "Edit",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/.claude/skills/anim-arc-mastery/SKILL.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W15 Bash 로 SKILL.md 덮어쓰기",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "echo x > C:/Users/lacos/Desktop/Claude/Blog_posting_project/.claude/skills/ile-blog-reel/SKILL.md"
+   }
+  },
+  "기대": "ask"
+ },
+ {
+  "이름": "W16 Bash SKILL.md 읽기",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "cat C:/Users/lacos/Desktop/Claude/Blog_posting_project/.claude/skills/ile-blog-reel/SKILL.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "H1 .handoff 쓰기+메모리 경로(deny 유지)",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "echo x > .handoff/a.md; cat C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md"
+   }
+  },
+  "기대": "deny"
+ },
+ {
+  "이름": "O1 자기 메모리 Bash 쓰기",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "echo x > C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-claude-cli-launcher/memory/a.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "O2 자기 메모리 REPL edit",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "await edit('C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-claude-cli-launcher/memory/a.md','a','b')"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "O3 하위 폴더 세션의 지정 메모리",
+  "입력": {
+   "tool_name": "Write",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\인스타 유튜브 업로드\\youtube\\intent_v1",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/.claude/project-memory/인스타 유튜브 업로드/memory/x.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "E1 빈 입력",
+  "입력": {},
+  "기대": "pass"
+ },
+ {
+  "이름": "E2 tool_input 없음",
+  "입력": {
+   "tool_name": "Bash"
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "E3 cwd 없음 Edit 남의 메모리",
+  "입력": {
+   "tool_name": "Edit",
+   "tool_input": {
+    "file_path": "C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory/a.md"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "W10b REPL 뿌리 변수로 읽기만",
+  "입력": {
+   "tool_name": "REPL",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "code": "const base='C:/Users/lacos/.claude/projects/'; const t=await file(base+d+'/memory/MEMORY.md').text(); await write('C:/tmp/r.md',t)"
+   }
+  },
+  "기대": "pass"
+ },
+ {
+  "이름": "W11b Bash 변수 경유 cat",
+  "입력": {
+   "tool_name": "Bash",
+   "cwd": "C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher",
+   "tool_input": {
+    "command": "D=C:/Users/lacos/.claude/projects/C--Users-lacos-Desktop-Claude-Marin-life/memory; cat \"$D/a.md\""
+   }
+  },
+  "기대": "pass"
+ }
+]
