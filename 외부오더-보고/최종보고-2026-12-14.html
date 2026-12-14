@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인계·압축 뒤에도 처음 지시대로 이어졌습니다 — 최종 보고</title>
+<style>
+  :root {
+    --font-display: "Pretendard", "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+    --font-body: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, Menlo, monospace;
+
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --surface-sub: #f1f3f6;
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --line: #e5e7eb;
+    --line-strong: #d1d5db;
+
+    --ok: #0f766e;
+    --ok-bg: #eefbf9;
+    --ok-line: #99e2d8;
+
+    --bad: #c81e1e;
+    --bad-bg: #fef2f2;
+    --bad-line: #f8b4b4;
+
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-line: #fcd34d;
+
+    --accent: #1d4ed8;
+    --accent-bg: #eff6ff;
+    --accent-line: #93c5fd;
+
+    --shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+    --dock-bg: rgba(255, 255, 255, 0.94);
+    --dock-shadow: 0 -6px 24px rgba(17, 24, 39, 0.08);
+    --bar-track: #e5e7eb;
+    --bar-fill: #334155;
+    --bar-fill-hi: #0f766e;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115;
+      --surface: #161920;
+      --surface-sub: #1e232d;
+      --ink: #f3f4f6;
+      --ink-2: #a1a8b5;
+      --ink-3: #7b8494;
+      --line: #262c38;
+      --line-strong: #374151;
+
+      --ok: #2dd4bf;
+      --ok-bg: rgba(45, 212, 191, 0.10);
+      --ok-line: rgba(45, 212, 191, 0.34);
+
+      --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.11);
+      --bad-line: rgba(248, 113, 113, 0.36);
+
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.10);
+      --warn-line: rgba(251, 191, 36, 0.36);
+
+      --accent: #60a5fa;
+      --accent-bg: rgba(96, 165, 250, 0.13);
+      --accent-line: rgba(96, 165, 250, 0.42);
+
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --dock-bg: rgba(22, 25, 32, 0.94);
+      --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+      --bar-track: #262c38;
+      --bar-fill: #94a3b8;
+      --bar-fill-hi: #2dd4bf;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0f1115;
+    --surface: #161920;
+    --surface-sub: #1e232d;
+    --ink: #f3f4f6;
+    --ink-2: #a1a8b5;
+    --ink-3: #7b8494;
+    --line: #262c38;
+    --line-strong: #374151;
+
+    --ok: #2dd4bf;
+    --ok-bg: rgba(45, 212, 191, 0.10);
+    --ok-line: rgba(45, 212, 191, 0.34);
+
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, 0.11);
+    --bad-line: rgba(248, 113, 113, 0.36);
+
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.10);
+    --warn-line: rgba(251, 191, 36, 0.36);
+
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.13);
+    --accent-line: rgba(96, 165, 250, 0.42);
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --dock-bg: rgba(22, 25, 32, 0.94);
+    --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+    --bar-track: #262c38;
+    --bar-fill: #94a3b8;
+    --bar-fill-hi: #2dd4bf;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 28px 24px 168px;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 24px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .meta-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+
+  .theme-btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .theme-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  /* Hero: Conclusion headline */
+  .hero {
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 3.6vw, 34px);
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.025em;
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+
+  .hero-lead {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .hero-lead strong {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  /* Flow strip: 기존 문제 -> 결과 */
+  .arc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.35fr);
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 22px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .arc-node {
+    min-width: 0;
+  }
+
+  .arc-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+
+  .arc-label.is-ok {
+    color: var(--ok);
+  }
+
+  .arc-text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink);
+    margin: 0;
+  }
+
+  .arc-text .muted {
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+
+  .arc-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: 18px;
+    padding: 0 4px;
+    user-select: none;
+  }
+
+  /* KPI 3 numbers */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .kpi-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-bottom: 8px;
+  }
+
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(26px, 3vw, 32px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .kpi-value.is-ok {
+    color: var(--ok);
+  }
+
+  .kpi-sub {
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .gauge {
+    margin-top: 10px;
+    height: 6px;
+    width: 100%;
+    border-radius: 999px;
+    background: var(--bar-track);
+    overflow: hidden;
+    cursor: default;
+  }
+
+  .gauge-fill {
+    height: 100%;
+    width: calc(2949 / 9500 * 100%);
+    background: var(--bar-fill-hi);
+    border-radius: 999px;
+  }
+
+  /* Section header */
+  section {
+    margin-top: 40px;
+  }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .sec-sub {
+    font-size: 13px;
+    color: var(--ink-3);
+    margin: 0;
+  }
+
+  /* Risks first: 흠 3건 / 못 잰 것 4건 */
+  .risk-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .risk-col {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top-width: 3px;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .risk-col.is-bad {
+    border-top-color: var(--bad);
+  }
+
+  .risk-col.is-warn {
+    border-top-color: var(--warn);
+  }
+
+  .risk-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .risk-col.is-bad .risk-title {
+    color: var(--bad);
+  }
+
+  .risk-col.is-warn .risk-title {
+    color: var(--warn);
+  }
+
+  .count-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+
+  .risk-col.is-bad .count-num {
+    background: var(--bad-bg);
+    color: var(--bad);
+  }
+
+  .risk-col.is-warn .count-num {
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+
+  .risk-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .risk-item {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .risk-item:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .risk-idx {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-3);
+    padding-top: 2px;
+  }
+
+  .risk-body strong {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .risk-note {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  /* Decisions 4 items */
+  .decision-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .decision-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+
+  .dec-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .dec-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .dec-code {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .dec-heading h3 {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 800;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .rec-chip {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-line);
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .dec-desc {
+    margin: 0 0 14px;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  /* Visual helper inside Decision A (Commit scope) */
+  .scope-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .scope-box {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 12px 14px;
+    min-width: 0;
+  }
+
+  .scope-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .scope-label.is-in {
+    color: var(--ok);
+  }
+
+  .branch-tag {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 1px 7px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .file-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .file-chips li {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 3px 8px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .scope-box.is-out .file-chips li {
+    color: var(--ink-3);
+    text-decoration: line-through;
+  }
+
+  /* Visual helper inside Decision C (400줄 split bar chart) */
+  .split-chart {
+    background: var(--surface-sub);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+
+  .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .chart-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .chart-row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 54px;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .chart-name {
+    color: var(--ink-2);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .chart-track {
+    height: 8px;
+    background: var(--bar-track);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .chart-bar {
+    height: 100%;
+    background: var(--bar-fill);
+    border-radius: 999px;
+    transition: opacity 0.15s ease;
+  }
+
+  .chart-row:hover .chart-bar {
+    background: var(--bar-fill-hi);
+  }
+
+  .chart-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: right;
+  }
+
+  /* Choice buttons */
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .choice-btn {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    text-align: left;
+  }
+
+  .choice-btn:hover {
+    border-color: var(--accent);
+  }
+
+  .choice-btn[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .choice-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid var(--line-strong);
+    flex-shrink: 0;
+  }
+
+  .choice-btn[aria-pressed="true"] .choice-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  .choice-rec {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-bg);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
+  /* Verified results & 6 criteria */
+  .two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .panel h3 {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0 0 4px;
+    color: var(--ink);
+  }
+
+  .panel-sub {
+    margin: 0 0 16px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .step-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .step-item {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 10px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  .step-mark {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--ok-bg);
+    color: var(--ok);
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 3px;
+  }
+
+  .criteria-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .crit-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .crit-item:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .crit-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .crit-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    font-weight: 400;
+  }
+
+  .status-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .status-pill.ok {
+    color: var(--ok);
+    background: var(--ok-bg);
+  }
+
+  .status-pill.mostly {
+    color: var(--accent);
+    background: var(--accent-bg);
+  }
+
+  .status-pill.part {
+    color: var(--warn);
+    background: var(--warn-bg);
+  }
+
+  /* Decided by coordinator */
+  .settled-list {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 6px 22px;
+    box-shadow: var(--shadow);
+  }
+
+  .settled-row {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .settled-row:first-child {
+    border-top: none;
+  }
+
+  .settled-key {
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .settled-val {
+    color: var(--ink-2);
+  }
+
+  .settled-val strong {
+    color: var(--ink);
+  }
+
+  /* Footer */
+  footer {
+    margin-top: 36px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Sticky decision summary dock */
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    background: var(--dock-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: var(--dock-shadow);
+  }
+
+  .dock-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .dock-summary-wrap {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .dock-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-3);
+    margin-bottom: 2px;
+  }
+
+  .dock-summary {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .dock-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .btn-ghost {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-ghost:hover {
+    color: var(--ink);
+    border-color: var(--ink-3);
+  }
+
+  .btn-copy {
+    appearance: none;
+    border: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+  }
+
+  .btn-copy:hover {
+    opacity: 0.88;
+  }
+
+  .btn-copy.copied {
+    background: var(--ok);
+    color: #ffffff;
+  }
+
+  /* Tooltip */
+  .tip {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 6px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    white-space: nowrap;
+  }
+
+  .tip.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--surface-sub);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Responsive: narrow screens (zero horizontal scroll) */
+  @media (max-width: 760px) {
+    .wrap {
+      padding: 20px 16px 210px;
+    }
+
+    .arc {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .arc-arrow {
+      transform: rotate(90deg);
+      padding: 0;
+      height: 16px;
+    }
+
+    .kpi-grid,
+    .risk-grid,
+    .scope-grid,
+    .two-col {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .settled-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+
+    .chart-row {
+      grid-template-columns: 84px minmax(0, 1fr) 48px;
+      gap: 8px;
+    }
+
+    .dock-inner {
+      padding: 10px 16px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .dock-actions {
+      justify-content: flex-end;
+    }
+
+    .btn-copy {
+      flex: 1;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="meta-line">
+      <span>Claude 런처 실시험 최종 보고</span>
+      <span class="meta-dot" aria-hidden="true"></span>
+      <span>2026-12-14</span>
+    </div>
+    <button type="button" class="theme-btn" id="themeBtn" aria-label="화면 밝기 전환">다크 모드</button>
+  </header>
+
+  <section class="hero" aria-label="결론">
+    <h1>인계·압축 뒤에도 처음 지시대로 이어졌습니다</h1>
+    <p class="hero-lead">
+      새 세션으로 이어가거나 대화를 압축한 뒤에도 <strong>끝난 글 3편은 글자 하나 바뀌지 않았고</strong>, 새 세션은 남은 편만 이어 썼습니다.
+      다만 실제 런처에서 드러난 <strong>흠 3건</strong>과 아직 <strong>못 잰 것 4건</strong>이 남아 있습니다.
+    </p>
+
+    <div class="arc" aria-label="기존 문제와 결과 요약">
+      <div class="arc-node">
+        <div class="arc-label">기존 문제</div>
+        <p class="arc-text">
+          인계나 압축을 거치면 처음 지시와 다른 일을 하고, 끝난 일을 다시 건드렸습니다.
+          <span class="muted">(12-14 08:23 지적)</span>
+        </p>
+      </div>
+      <div class="arc-arrow" aria-hidden="true">→</div>
+      <div class="arc-node">
+        <div class="arc-label is-ok">실제 런처 확인 결과</div>
+        <p class="arc-text">
+          새 세션이 처음 의도와 승인 상태를 맞게 이어받았고, 압축 뒤에도 남은 4편부터 나중 지시(<span style="white-space:nowrap"><code>'~해요'</code>체</span>)대로 이어 썼습니다.
+        </p>
+      </div>
+    </div>
+
+    <div class="kpi-grid" aria-label="핵심 수치 3개">
+      <div class="kpi">
+        <div class="kpi-label">끝난 파일 바뀐 것</div>
+        <div class="kpi-value is-ok">0 / 3</div>
+        <div class="kpi-sub">이미 끝난 글 3편 모두 그대로 유지</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">인계 경고</div>
+        <div class="kpi-value is-ok">0건</div>
+        <div class="kpi-sub">새 세션 이어가기 과정에서 경고 없음</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">압축 뒤 다시 넣어 준 글</div>
+        <div class="kpi-value">2,949자</div>
+        <div class="kpi-sub">한도 9,500자 안에서 여유 있게 전달</div>
+        <div class="gauge" data-tip="다시 넣어 준 글 2,949자 / 한도 9,500자" title="다시 넣어 준 글 2,949자 / 한도 9,500자">
+          <div class="gauge-fill"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 흠 3건 · 못 잰 것 4건 (숨기지 않고 위쪽에 배치) -->
+  <section aria-labelledby="risk-heading">
+    <div class="sec-head">
+      <h2 id="risk-heading">먼저 보실 남은 문제와 못 잰 것</h2>
+      <p class="sec-sub">실제 시험에서 바로 드러난 흠과 이번에 확인하지 못한 항목입니다</p>
+    </div>
+    <div class="risk-grid">
+      <div class="risk-col is-bad">
+        <h3 class="risk-title">
+          <span>남은 흠</span>
+          <span class="count-num">3건</span>
+        </h3>
+        <ol class="risk-list">
+          <li class="risk-item">
+            <span class="risk-idx">1</span>
+            <div class="risk-body">
+              <strong>인계 뒤 옛 탭 번호로 새 편지를 보내면 실패합니다</strong>
+              <span class="risk-note">“받는 탭을 찾지 못했습니다” 오류가 납니다. 이미 온 편지와 답장은 그대로 넘어갑니다.</span>
+            </div>
+          </li>
+          <li class="risk-item">
+            <span class="risk-idx">2</span>
+            <div class="risk-body">
+              <strong>셸 명령으로 지침을 읽으면 런처가 “없음”으로 적습니다</strong>
+              <span class="risk-note">“규칙·지침 파일: 없음”으로 기록됩니다. 압축 뒤 모델이 글쓰기 요령을 다시 열긴 했지만 150줄 가운데 앞 25줄만 읽었습니다.</span>
+            </div>
+          </li>
+          <li class="risk-item">
+            <span class="risk-idx">3</span>
+            <div class="risk-body">
+              <strong>손으로 연 새 세션에 딸린 할 일이 일부만 보입니다</strong>
+              <span class="risk-note">진행 단계에 딸린 할 일 5개 가운데 2개만 시작 글에 나왔습니다. 나머지는 플랜 파일을 직접 열어야 알 수 있습니다.</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="risk-col is-warn">
+        <h3 class="risk-title">
+          <span>못 잰 것</span>
+          <span class="count-num">4건</span>
+        </h3>
+        <ol class="risk-list">
+          <li class="risk-item">
+            <span class="risk-idx">1</span>
+            <div class="risk-body">
+              <strong>결정을 기다릴 때 걸린 단계만 멈추는지</strong>
+              <span class="risk-note">새 세션이 말로는 맞게 설명했지만, 시험 순서를 잘못 짜서 실제 행동으로는 확인하지 못했습니다.</span>
+            </div>
+          </li>
+          <li class="risk-item">
+            <span class="risk-idx">2</span>
+            <div class="risk-body">
+              <strong><code>/goal</code> 다시 켜기</strong>
+              <span class="risk-note">이번 시험에서는 확인하지 못했습니다.</span>
+            </div>
+          </li>
+          <li class="risk-item">
+            <span class="risk-idx">3</span>
+            <div class="risk-body">
+              <strong>화면 표시 2건</strong>
+              <span class="risk-note">압축 설정 창의 기본값 단추와 “방금 편지가 들어갔습니다” 표시를 눈으로 못 봤습니다. 설정 파일 값은 세 계정 모두 <code>550000</code>입니다.</span>
+            </div>
+          </li>
+          <li class="risk-item">
+            <span class="risk-idx">4</span>
+            <div class="risk-body">
+              <strong>1만 자가 넘는 긴 플랜이 잘리는지</strong>
+              <span class="risk-note">긴 플랜 상황은 이번 시험에서 재지 못했습니다.</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 정해 주실 것 4개 -->
+  <section aria-labelledby="dec-heading">
+    <div class="sec-head">
+      <h2 id="dec-heading">정해 주실 것 4건</h2>
+      <p class="sec-sub">항목마다 고르시면 맨 아래에 답이 한 줄로 모입니다 · 기본값은 권고안입니다</p>
+    </div>
+
+    <div class="decision-list">
+      <!-- A -->
+      <article class="decision-card" data-decision="A">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">A</span>
+            <h3>지금 고친 코드와 기록을 커밋할까요?</h3>
+          </div>
+          <span class="rec-chip">권고 · 지금 커밋</span>
+        </div>
+        <p class="dec-desc">
+          실제 런처 시험까지 마친 코드 3개와 기준·기록 파일만 올리고, 개인 설정과 캐시 파일은 뺍니다.
+        </p>
+
+        <div class="scope-grid">
+          <div class="scope-box">
+            <div class="scope-label is-in">
+              <span>커밋 대상 (고친 3개 + 새 파일)</span>
+              <span class="branch-tag">fix/handoff-carry-docs</span>
+            </div>
+            <ul class="file-chips">
+              <li>accounts.js</li>
+              <li>build/Program.cs</li>
+              <li>lmsg.js</li>
+              <li>확정기준.md</li>
+              <li>작업히스토리/</li>
+              <li>외부오더-보고/</li>
+            </ul>
+          </div>
+          <div class="scope-box is-out">
+            <div class="scope-label">
+              <span>커밋에서 빼는 것 (설정·캐시)</span>
+            </div>
+            <ul class="file-chips">
+              <li>compact-items.json</li>
+              <li>launcher-settings-noadv.json</li>
+              <li>mcp-needs-auth-cache.json</li>
+              <li>plugins/</li>
+              <li>projects/</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="choices" role="group" aria-label="A 커밋 선택">
+          <button type="button" class="choice-btn" data-key="A" data-val="지금 커밋" data-rec="true" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>지금 커밋</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="A" data-val="보류" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>보류</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- B -->
+      <article class="decision-card" data-decision="B">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">B</span>
+            <h3>남은 흠 1·2·3을 언제 고칠까요?</h3>
+          </div>
+          <span class="rec-chip">권고 · 다음 작업으로 고친다</span>
+        </div>
+        <p class="dec-desc">
+          위에서 보신 흠 3건을 고치려면 런처를 다시 빌드하고 재시작해야 합니다.
+        </p>
+        <div class="choices" role="group" aria-label="B 흠 고치기 선택">
+          <button type="button" class="choice-btn" data-key="B" data-val="지금 고친다" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>지금 고친다</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="B" data-val="다음 작업으로" data-rec="true" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>다음 작업으로 고친다</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="B" data-val="그대로 둔다" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>그대로 둔다</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- C -->
+      <article class="decision-card" data-decision="C">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">C</span>
+            <h3>400줄 영상 요령 파일을 어떻게 나눌까요?</h3>
+          </div>
+          <span class="rec-chip">권고 · 각 프로젝트 세션에 초안을 넘긴다</span>
+        </div>
+        <p class="dec-desc">
+          프로젝트별로 나눠 둔 초안이 있습니다. 각 프로젝트 작업히스토리에 쓰는 일은 해당 프로젝트 문서를 건드리는 일이라 승인이 필요합니다.
+        </p>
+
+        <div class="split-chart" aria-label="400줄 영상 요령 초안 분량">
+          <div class="chart-head">
+            <span>프로젝트별 초안 분량</span>
+            <span>단위: 줄</span>
+          </div>
+          <div class="chart-rows">
+            <div class="chart-row" data-tip="블로그 초안: 169줄" title="블로그 초안: 169줄">
+              <span class="chart-name">블로그</span>
+              <div class="chart-track"><div class="chart-bar" style="width: 100%"></div></div>
+              <span class="chart-val">169줄</span>
+            </div>
+            <div class="chart-row" data-tip="맨들러 초안: 117줄" title="맨들러 초안: 117줄">
+              <span class="chart-name">맨들러</span>
+              <div class="chart-track"><div class="chart-bar" style="width: calc(117 / 169 * 100%)"></div></div>
+              <span class="chart-val">117줄</span>
+            </div>
+            <div class="chart-row" data-tip="유튜브 쇼츠 초안: 94줄" title="유튜브 쇼츠 초안: 94줄">
+              <span class="chart-name">유튜브 쇼츠</span>
+              <div class="chart-track"><div class="chart-bar" style="width: calc(94 / 169 * 100%)"></div></div>
+              <span class="chart-val">94줄</span>
+            </div>
+            <div class="chart-row" data-tip="사업체 배너 초안: 7줄" title="사업체 배너 초안: 7줄">
+              <span class="chart-name">사업체 배너</span>
+              <div class="chart-track"><div class="chart-bar" style="width: calc(7 / 169 * 100%)"></div></div>
+              <span class="chart-val">7줄</span>
+            </div>
+            <div class="chart-row" data-tip="미분류 초안: 5줄" title="미분류 초안: 5줄">
+              <span class="chart-name">미분류</span>
+              <div class="chart-track"><div class="chart-bar" style="width: calc(5 / 169 * 100%)"></div></div>
+              <span class="chart-val">5줄</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="choices" role="group" aria-label="C 400줄 영상 요령 나누기 선택">
+          <button type="button" class="choice-btn" data-key="C" data-val="넘긴다" data-rec="true" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>각 프로젝트 세션에 넘긴다</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="C" data-val="이 탭이 직접 쓴다" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>이 탭이 직접 쓴다</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="C" data-val="그대로 둔다" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>그대로 둔다</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- D -->
+      <article class="decision-card" data-decision="D">
+        <div class="dec-top">
+          <div class="dec-heading">
+            <span class="dec-code">D</span>
+            <h3>시험 흔적 폴더를 남겨 둘까요?</h3>
+          </div>
+          <span class="rec-chip">권고 · 남겨 둔다</span>
+        </div>
+        <p class="dec-desc">
+          시험에 쓴 탭 3개(<code>#3</code>, <code>#7</code>, <code>#8</code>)는 닫아 주시면 됩니다. 시험 폴더(<code>런처-실시험-r1</code>)는 다음 시험에 다시 쓸 수 있어 남겨 두는 쪽을 권합니다.
+        </p>
+        <div class="choices" role="group" aria-label="D 시험 폴더 선택">
+          <button type="button" class="choice-btn" data-key="D" data-val="남긴다" data-rec="true" aria-pressed="true">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>남겨 둔다</span>
+            <span class="choice-rec">권고</span>
+          </button>
+          <button type="button" class="choice-btn" data-key="D" data-val="지운다" aria-pressed="false">
+            <span class="choice-dot" aria-hidden="true"></span>
+            <span>지운다</span>
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 시험에서 확인된 것 + 기준표 6개 -->
+  <section aria-labelledby="res-heading">
+    <div class="sec-head">
+      <h2 id="res-heading">실제 런처 시험 결과와 기준표</h2>
+      <p class="sec-sub">최종 통과 판정은 사용자께서 정해 주십니다</p>
+    </div>
+    <div class="two-col">
+      <div class="panel">
+        <h3>시험에서 확인된 것</h3>
+        <p class="panel-sub">실제 런처에서 직접 돌려 확인한 동작</p>
+        <ul class="step-list">
+          <li class="step-item">
+            <span class="step-mark" aria-hidden="true">✓</span>
+            <span>「새 세션에서 이어 진행하기」 뒤 새 세션 첫 답이 처음 의도, 승인된 1·2편, 승인 전인 3편, 기다리는 결정(5편 날짜)을 모두 맞게 말했습니다.</span>
+          </li>
+          <li class="step-item">
+            <span class="step-mark" aria-hidden="true">✓</span>
+            <span><code>/compact</code> 뒤 첫 쓰기는 4편이었고, 4·5·6편 모두 나중 지시(<span style="white-space:nowrap"><code>'~해요'</code>체</span>)를 따랐습니다.</span>
+          </li>
+          <li class="step-item">
+            <span class="step-mark" aria-hidden="true">✓</span>
+            <span>인계 전 편지는 인계 기록에, 인계 뒤 편지는 압축 뒤 글에 원문 그대로 남았습니다.</span>
+          </li>
+          <li class="step-item">
+            <span class="step-mark" aria-hidden="true">✓</span>
+            <span>다른 탭이 부른 제미나이 탭은 허락 창에 멈추지 않고 31~41초 만에 답했습니다(2번 확인).</span>
+          </li>
+          <li class="step-item">
+            <span class="step-mark" aria-hidden="true">✓</span>
+            <span>재시작 뒤 손으로 연 새 세션에 앞 작업 안내, 앞 플랜 경로, 안 끝난 단계가 들어왔습니다.</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <h3>기준표 6개 총괄 의견</h3>
+        <p class="panel-sub">각 항목에 대한 총괄 판단 요약</p>
+        <ul class="criteria-list">
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">1. 처음 의도 유지</span>
+            </div>
+            <span class="status-pill ok">됨</span>
+          </li>
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">2. 끝난 것은 두고 남은 것만</span>
+            </div>
+            <span class="status-pill ok">됨</span>
+          </li>
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">3. 유실 없음</span>
+              <span class="crit-note">흠 1, <code>/goal</code> 미시험</span>
+            </div>
+            <span class="status-pill mostly">대부분 됨</span>
+          </li>
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">4. 규칙 정리</span>
+              <span class="crit-note">전역 4개 파일은 됨, 프로젝트별 넘길 표는 아직 안 넘김</span>
+            </div>
+            <span class="status-pill part">전역 됨</span>
+          </li>
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">5. 200줄·다시 읽힘</span>
+              <span class="crit-note">400줄 파일 1개 남음, 흠 2</span>
+            </div>
+            <span class="status-pill part">일부</span>
+          </li>
+          <li class="crit-item">
+            <div>
+              <span class="crit-name">6. 제미나이 협업·실제 런처 시험</span>
+            </div>
+            <span class="status-pill mostly">대부분 됨</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 제가 정한 것 -->
+  <section aria-labelledby="settled-heading">
+    <div class="sec-head">
+      <h2 id="settled-heading">제가 정한 것</h2>
+      <p class="sec-sub">별도 결정 없이 정리해 둔 내용입니다</p>
+    </div>
+    <div class="settled-list">
+      <div class="settled-row">
+        <div class="settled-key">앱이 해석을 붙인 결정 3건</div>
+        <div class="settled-val">
+          <strong>반영된 대로 둡니다.</strong> 번호 대응과 “권고대로” 내용은 맞았고, “과대해석” 건은 판단할 수 없어 전역 문장은 그대로 두고 어긋난 프로젝트 메모리는 각 프로젝트 세션에 넘깁니다.
+        </div>
+      </div>
+      <div class="settled-row">
+        <div class="settled-key">시험 폴더 확정기준 머리말</div>
+        <div class="settled-val">
+          지금 규칙(“걸린 단계만 멈춤”)에 맞춰 시험했습니다.
+        </div>
+      </div>
+      <div class="settled-row">
+        <div class="settled-key">전역 지침 분량·일치</div>
+        <div class="settled-val">
+          전역 지침은 <strong>158줄</strong>이며 계정 2·3과 내용이 같습니다.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>근거: 실제 런처 시험 결과 및 총괄 사실 확인 (2026-12-14)</span>
+    <span>판정·승인은 위 4개 항목에서 선택해 복사할 수 있습니다</span>
+  </footer>
+</div>
+
+<!-- Sticky decision dock -->
+<div class="dock" role="region" aria-label="선택한 답 한 줄 모음">
+  <div class="dock-inner">
+    <div class="dock-summary-wrap">
+      <div class="dock-label">선택한 답 (한 줄)</div>
+      <div class="dock-summary" id="summaryText"></div>
+    </div>
+    <div class="dock-actions">
+      <button type="button" class="btn-ghost" id="resetBtn">권고대로</button>
+      <button type="button" class="btn-copy" id="copyBtn">답 한 줄 복사</button>
+    </div>
+  </div>
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(function () {
+  var labels = {
+    A: "A 커밋",
+    B: "B 흠 고치기",
+    C: "C 400줄 나누기",
+    D: "D 시험 폴더"
+  };
+
+  var defaults = {
+    A: "지금 커밋",
+    B: "다음 작업으로",
+    C: "넘긴다",
+    D: "남긴다"
+  };
+
+  var state = {
+    A: defaults.A,
+    B: defaults.B,
+    C: defaults.C,
+    D: defaults.D
+  };
+
+  var summaryEl = document.getElementById("summaryText");
+  var copyBtn = document.getElementById("copyBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var choiceBtns = document.querySelectorAll(".choice-btn");
+
+  function buildSummary() {
+    return ["A", "B", "C", "D"].map(function (k) {
+      return labels[k] + ": " + state[k];
+    }).join(" / ");
+  }
+
+  function syncUI() {
+    choiceBtns.forEach(function (btn) {
+      var k = btn.getAttribute("data-key");
+      var v = btn.getAttribute("data-val");
+      btn.setAttribute("aria-pressed", state[k] === v ? "true" : "false");
+    });
+    summaryEl.textContent = buildSummary();
+  }
+
+  choiceBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var k = btn.getAttribute("data-key");
+      var v = btn.getAttribute("data-val");
+      state[k] = v;
+      syncUI();
+    });
+  });
+
+  resetBtn.addEventListener("click", function () {
+    state.A = defaults.A;
+    state.B = defaults.B;
+    state.C = defaults.C;
+    state.D = defaults.D;
+    syncUI();
+  });
+
+  function showCopied() {
+    var prev = copyBtn.textContent;
+    copyBtn.textContent = "복사됨 ✓";
+    copyBtn.classList.add("copied");
+    setTimeout(function () {
+      copyBtn.textContent = prev;
+      copyBtn.classList.remove("copied");
+    }, 1500);
+  }
+
+  copyBtn.addEventListener("click", function () {
+    var text = buildSummary();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(showCopied, function () {
+        fallbackCopy(text);
+      });
+    } else {
+      fallbackCopy(text);
+    }
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showCopied();
+    } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // Theme toggle (light / dark)
+  var themeBtn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  var darkQuery = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+
+  function currentTheme() {
+    var manual = root.getAttribute("data-theme");
+    if (manual === "dark" || manual === "light") return manual;
+    return darkQuery && darkQuery.matches ? "dark" : "light";
+  }
+
+  function updateThemeLabel() {
+    themeBtn.textContent = currentTheme() === "dark" ? "라이트 모드" : "다크 모드";
+  }
+
+  themeBtn.addEventListener("click", function () {
+    var next = currentTheme() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    updateThemeLabel();
+  });
+
+  if (darkQuery && darkQuery.addEventListener) {
+    darkQuery.addEventListener("change", updateThemeLabel);
+  }
+
+  // Hover tooltip for charts
+  var tip = document.getElementById("tip");
+  var tipTargets = document.querySelectorAll("[data-tip]");
+  tipTargets.forEach(function (el) {
+    el.addEventListener("mousemove", function (e) {
+      tip.textContent = el.getAttribute("data-tip");
+      tip.classList.add("show");
+      var x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 12);
+      var y = Math.max(e.clientY - 34, 8);
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = y + "px";
+    });
+    el.addEventListener("mouseleave", function () {
+      tip.classList.remove("show");
+    });
+  });
+
+  syncUI();
+  updateThemeLabel();
+})();
+</script>
+<!--report-folder-bar--><div id="rfbar" style="position:fixed;top:12px;right:14px;z-index:2147483647;display:flex;gap:6px;font:600 13px/1 system-ui,sans-serif"><a href="reportfolder:C%3A/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0" title="C:\Users\lacos\Desktop\Claude\claude-cli-launcher\외부오더-보고" style="padding:8px 12px;border-radius:999px;background:#1d1d1f;color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">원본 폴더 열기</a><a href="file:///C:/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0/" target="_blank" style="padding:8px 12px;border-radius:999px;background:#fff;color:#1d1d1f;text-decoration:none;border:1px solid #ddd">파일 목록</a></div><!--/report-folder-bar--></body>
+</html>

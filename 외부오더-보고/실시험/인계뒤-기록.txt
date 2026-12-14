@@ -1,0 +1,19 @@
+#1  클로드  작업 중  claude-cli-launcher · 새 세션  [claude-cli-launcher]  ← 이 탭
+#2  클로드  작업 중  유튜브 쇼츠(Ai 관련 학습 숏폼) · 새 세션  [유튜브 쇼츠(Ai 관련 학습 숏폼)]
+#3  제미나이  쉼  #1이 부른 제미나이  [claude-cli-launcher]
+#6  제미나이  쉼  #2이 부른 제미나이  [유튜브 쇼츠(Ai 관련 학습 숏폼)]
+#7  클로드  쉼  런처-실시험-r1 · 이어 진행  [런처-실시험-r1]
+----
+{"pid":1016,"caps":["open","ask","busymail"],"tabs":[{"key":"1016-1","id":1,"name":"claude-cli-launcher · 새 세션","kind":"claude","dir":"C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher","project":"claude-cli-launcher","worktree":null,"busy":true,"exited":false,"prevKeys":[]},{"key":"1016-2","id":2,"name":"유튜브 쇼츠(Ai 관련 학습 숏폼) · 새 세션","kind":"claude","dir":"C:\\Users\\lacos\\Desktop\\Claude\\유튜브 쇼츠(Ai 관련 학습 숏폼)","project":"유튜브 쇼츠(Ai 관련 학습 숏폼)","worktree":null,"busy":true,"exited":false,"prevKeys":[]},{"key":"1016-3","id":3,"name":"#1이 부른 제미나이","kind":"gemini","dir":"C:\\Users\\lacos\\Desktop\\Claude\\claude-cli-launcher","project":"claude-cli-launcher","worktree":null,"busy":false,"exited":false,"prevKeys":[]},{"key":"1016-6","id":6,"name":"#2이 부른 제미나이","kind":"gemini","dir":"C:\\Users\\lacos\\Desktop\\Claude\\유튜브 쇼츠(Ai 관련 학습 숏폼)","project":"유튜브 쇼츠(Ai 관련 학습 숏폼)","worktree":null,"busy":false,"exited":false,"prevKeys":[]},{"key":"1016-7","id":7,"name":"런처-실시험-r1 · 이어 진행","kind":"claude","dir":"C:\\Users\\lacos\\Desktop\\Claude\\런처-실시험-r1","project":"런처-실시험-r1","worktree":null,"busy":false,"exited":false,"prevKeys":["1016-5"]}]}
+----
+받는 탭을 찾지 못했습니다: 5  (목록: node "C:/Users/lacos/Desktop/Claude/claude-cli-launcher/lmsg.js" list)
+[exit 1]
+----
+total 1352
+-rw-r--r-- 1 lacos 197609 10555 Dec 14 22:15 20261214-221544-0fe16ab0.md
+-rw-r--r-- 1 lacos 197609 32084 Dec 14 20:51 20261214-205131-504a5087.md
+ls: cannot access 'C:/Users/lacos/Desktop/Claude/claude-cli-launcher/logs': No such file or directory
+----
+baf8ecf494758c68cc7c1964e7ad4bdd7911c0e07972c0b31d2f9acaac232de2 *out/s1.md
+6a6abb14928fb01bd750fa2e57d7bb45983f5ee6573598cc347ef1b04d9f9f3e *out/s2.md
+f616c21ffc97e90f2d46f06a573fd1050536d3fc5be6f6f981f08540141459aa *out/s3.md

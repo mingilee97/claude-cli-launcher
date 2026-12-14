@@ -1,0 +1,89 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>런처 인계 작업 — 어디까지 됐나</title><style>:root{--bg:#f6f5f1;--fg:#1c1b19;--mut:#6b675f;--line:#dcd8cf;--ok:#2f7d4f;--warn:#c2681a;--bad:#b8372e;--card:#fffefb}
+@media(prefers-color-scheme:dark){:root{--bg:#161514;--fg:#ece9e2;--mut:#9a958a;--line:#34312c;--ok:#6cc08c;--warn:#e89a4d;--bad:#ee7168;--card:#1e1c1a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 "Noto Sans KR","Malgun Gothic",sans-serif}
+main{max-width:980px;margin:0 auto;padding:48px 24px 80px}
+h1{font:700 30px/1.35 "IBM Plex Sans KR","Malgun Gothic",sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+.lead{color:var(--mut);margin:0 0 28px;font-size:16px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:40px}
+.num{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.num b{display:block;font:700 34px/1.1 "IBM Plex Mono",Consolas,monospace}
+.num span{color:var(--mut);font-size:14px}
+.ok b{color:var(--ok)}.warn b{color:var(--warn)}.bad b{color:var(--bad)}
+h2{font:700 21px/1.4 "IBM Plex Sans KR","Malgun Gothic",sans-serif;margin:44px 0 6px;display:flex;align-items:center;gap:10px}
+h2 i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.sub{color:var(--mut);font-size:14.5px;margin:0 0 14px}
+ul.l{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ul.l li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px 18px;align-items:baseline}
+ul.l li small{grid-column:1/-1;color:var(--mut);font-size:13.5px;line-height:1.5}
+.t{font-size:13px;white-space:nowrap;font-weight:600}
+.t.ok{color:var(--ok)}.t.warn{color:var(--warn)}.t.bad{color:var(--bad)}
+.box{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:18px 22px;margin-top:14px}
+.box p{margin:0 0 8px}.box p:last-child{margin:0}
+.src{color:var(--mut);font-size:13px;margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:640px){.nums{grid-template-columns:1fr}ul.l li{grid-template-columns:1fr}h1{font-size:24px}}</style></head><body><main>
+<h1>코드 고치기는 끝나 새 런처에 들어갔습니다. 남은 것은 실제 런처에서 눈으로 확인하기, 규칙·메모리 정리, 결정 12건입니다.</h1>
+<p class="lead">오늘 19:19에 새로 빌드한 런처가 켜져 있습니다. 다만 고친 것은 전부 "시험은 통과, 승인은 아직" 상태이고, 커밋은 하나도 하지 않았습니다.</p>
+<div class="nums">
+<div class="num ok"><b>30 / 0</b><span>코드 시험 통과 / 실패 (미시험 2) · 앞 세션 보고 기준</span></div>
+<div class="num warn"><b>12건</b><span>답을 기다리는 결정</span></div>
+<div class="num bad"><b>0</b><span>커밋 (고친 파일 3개 + 새 파일이 그대로)</span></div>
+</div>
+
+<h2><i style="background:var(--ok)"></i>된 것 — 고쳐서 지금 런처에 들어가 있음</h2>
+<p class="sub">파일과 실행 중인 런처를 제가 직접 열어 확인했습니다. "시험 통과"는 앞 세션 보고에 적힌 결과입니다.</p>
+<ul class="l">
+<li><span>인계 뒤·압축 뒤에도 처음 맡긴 의도가 그대로 남는다</span><span class="t ok">시험 통과</span><small>새 세션 맨 위에 처음 지시를 고정해 두고, 압축 뒤에는 훅이 다시 넣습니다.</small></li>
+<li><span>/goal 글 뒤에 인계 안내문이 붙어 목표가 더러워지던 것</span><span class="t ok">시험 통과</span><small>붙은 꼬리를 잘라 사용자 원문만 남깁니다.</small></li>
+<li><span>작업 중에 친 말과 탭끼리 주고받은 편지가 인계·압축 때 사라지던 것</span><span class="t ok">시험 통과</span><small>인계 기록과 압축 복구 글에 편지 칸이 따로 생겼습니다.</small></li>
+<li><span>인계하면 옛 탭 편지함에 남은 편지가 새 탭으로 따라온다</span><span class="t ok">시험 통과</span><small>인계 뒤 옛 탭 앞으로 늦게 온 편지와 답장도 새 탭으로 갑니다.</small></li>
+<li><span>다른 프로젝트의 스킬·규칙이 인계 때 섞여 넘어가던 것</span><span class="t ok">시험 통과</span><small>지금 프로젝트 범위의 것만 "읽고 지킬 것"에 넣고, 백업·작업 기록 문서는 규칙으로 올리지 않습니다.</small></li>
+<li><span>"승인된 판을 먼저 열어 보고…" 문구가 코드 5곳에 박혀 있던 것</span><span class="t ok">뺌</span><small>13:05 "1번 프로젝트로" 답대로 코드에서 지웠습니다.</small></li>
+<li><span>압축할 때 남길 항목을 한 파일에서 관리</span><span class="t ok">시험 통과</span><small>옛 런처가 저장해 둔 낡은 글이 압축 지시에 다시 들어가지 않습니다.</small></li>
+<li><span>G: 드라이브 경로로 연 세션에도 프로젝트 지침·장부가 들어간다</span><span class="t ok">시험 통과</span><small>글이 길어 장부가 잘리던 문제도 같이 고쳤습니다(중요한 것부터 넣음).</small></li>
+<li><span>영상·음성을 만들기 전에 그 프로젝트 영상 제작법을 읽었는지 확인</span><span class="t ok">시험 통과</span><small>힉스필드 영상·음성, 플로우 영상이 대상입니다. 플로우 그림은 대상이 아닙니다.</small></li>
+<li><span>지침 파일 200줄 점검, 작업 기록 경로를 인계에 넘기기</span><span class="t ok">시험 통과</span></li>
+<li><span>설정 정리: 옛 확인 훅 등록 지움(계정 3곳), 압축 550k, 제미나이 전역 규칙에서 카파시·STE 두 절 삭제</span><span class="t ok">확인함</span><small>세 계정 설정 파일과 제미나이 규칙 파일(지금 64줄)을 직접 열어 봤습니다.</small></li>
+</ul>
+
+<h2><i style="background:var(--warn)"></i>코드는 들어갔지만, 실제 런처에서 아직 못 본 것</h2>
+<p class="sub">19:16에 "커밋은 실제 런처 확인 뒤"라고 정하셨는데, 그 확인을 아직 시작하지 못했습니다. 런처 재시작으로 탭이 닫혔고, 이 탭은 앞 세션을 이어받은 것이 아니라 새 세션으로 열렸습니다.</p>
+<ul class="l">
+<li><span>실제로 인계해서 편지가 새 탭으로 따라오는지</span><span class="t warn">확인 전</span></li>
+<li><span>실제 인계 뒤 /goal에 꼬리가 안 붙는지</span><span class="t warn">확인 전</span></li>
+<li><span>압축 설정 창의 "기본값" 단추가 550k로 되는지</span><span class="t warn">한 번도 안 눌러 봄</span></li>
+<li><span>편지가 들어온 직후·/goal을 넣은 직후에는 인계를 잠깐 미루는지</span><span class="t warn">한 번도 시험 못 함</span><small>그런 순간을 일부러 만들기 어려워 코드만 고친 상태입니다.</small></li>
+<li><span>커밋</span><span class="t bad">안 함</span><small>위 네 가지를 본 뒤에 다시 여쭙기로 되어 있습니다.</small></li>
+</ul>
+
+<h2><i style="background:var(--bad)"></i>안 된 것 — 초안·목록만 있고 손대지 않음</h2>
+<p class="sub">대부분 결정 답을 기다리느라 멈춘 일입니다.</p>
+<ul class="l">
+<li><span>영상 스킬 다시 짜기(마루 스킬 되돌리기, 맨들러 등)</span><span class="t bad">초안만</span></li>
+<li><span>블로그 영상 지침 두 파일을 하나로 합치기</span><span class="t bad">초안만</span></li>
+<li><span>메모리 전체 대조해서 맞는 프로젝트로 옮기기</span><span class="t bad">점검만 끝</span><small>아침에 정리 에이전트가 고친 27개는 아침 전 상태로 되돌려 놓았습니다. 옮기기는 안 했습니다.</small></li>
+<li><span>400줄짜리 영상 요령 파일을 작업 기록으로 나누기</span><span class="t bad">안 함</span></li>
+<li><span>"결과물은 끝까지 직접 본다" 규칙 새 문안, 배경 그림 규칙 4곳, 오전 규칙 3줄</span><span class="t bad">문안만</span></li>
+<li><span>제미나이 탭이 맡긴 탭과 같은 플랜을 쓰게 하기(협업 방식을 전역으로)</span><span class="t bad">바뀔 곳 목록만</span><small>지금은 제미나이 탭마다 플랜이 따로 생깁니다.</small></li>
+<li><span>ile-house-reel을 블로그 폴더로 통합</span><span class="t bad">절반</span><small>세션 시작 훅은 블로그 장부를 쓰게 바꿨지만, 런처 쪽 인계 코드와 폴더·메모리 정리는 안 했습니다.</small></li>
+<li><span>전역 지침 남은 줄 정리 뒤 계정 2·3, 제미나이 쪽과 다시 맞추기</span><span class="t bad">안 함</span></li>
+<li><span>이 런처 프로젝트의 작업 기록 폴더</span><span class="t bad">아직 없음</span><small>장부는 "지적·경위는 작업 기록에"라고 하는데 폴더가 만들어지지 않았습니다.</small></li>
+</ul>
+
+<h2><i style="background:var(--warn)"></i>답을 기다리는 결정 12건</h2>
+<ul class="l">
+<li><span>결과물 확인 규칙 문안 · 남은 규칙 목록 · 협업 방식 전역 여부</span><span class="t warn">3건</span></li>
+<li><span>ile-house-reel 통합 방법 · 배경 그림 규칙 · 오전 규칙 3줄</span><span class="t warn">3건</span></li>
+<li><span>오더에 없던 줄을 같이 고친 것 괜찮은지 · 스킬 초안 2개와 메모리 확인 3가지 · 블로그 세션에 발행 메모리 어긋남 알릴지</span><span class="t warn">3건</span></li>
+<li><span>Marin 지침은 C:와 G: 중 어느 쪽이 기준인지</span><span class="t warn">1건</span><small>"G:"라고 답하셨는데 G: 파일 첫 줄에 "C: 쪽이 원본"이라고 적혀 있어 다시 여쭙니다.</small></li>
+<li><span>오늘 바뀐 것 정리안 두 가지</span><span class="t warn">2건</span></li>
+</ul>
+
+<h2><i style="background:var(--mut)"></i>원격으로 하신 말씀과 이 탭 보고가 달라 보이는 까닭</h2>
+<div class="box">
+<p><b>맞습니다. 오늘 지시 대부분은 Claude 앱과 나누신 대화입니다.</b> 앱이 그 내용을 "외부오더"라는 편지로 써서 런처 탭에 보냈고, 런처 탭은 그 편지를 받아 일했습니다. 편지함에 "외부 총괄(Claude 앱)"이 보낸 편지가 23통 남아 있습니다(런처 탭 21, 블로그 1, Doctor 1).</p>
+<p>그래서 런처 쪽 보고는 사용자 말이 아니라 <b>앱이 옮겨 적은 편지</b>를 기준으로 번호(O-01 … O-17)를 붙여 쓰여 있습니다. 앱이 요약하면서 말이 바뀌었거나, 런처 탭이 편지를 넓게 읽었으면 하신 말과 어긋날 수 있습니다. 실제로 오늘 그런 일이 한 번 확인됐습니다(전역 지침에 '메모리'라는 낱말이 원문에 없이 들어감).</p>
+<p>런처 탭에서 직접 고르신 것은 선택창 답(15:58, 16:22, 19:16)과 "작업 이어서 진행해"(19:07)입니다. <b>어느 부분이 다르게 느껴지시는지 한 줄만 알려 주시면</b> 그 편지 원문과 대조해 보겠습니다.</p>
+</div>
+
+<p class="src">확인한 곳: 플랜 파일 2개, 외부오더 보고(O-15와 코드 결과), 실행 중인 런처와 실행 파일 시각, build/Program.cs, 세션 훅 파일, 세 계정 설정, 제미나이 전역 규칙, 편지함. 시험 결과 숫자는 제가 다시 돌린 것이 아니라 앞 세션 보고에 적힌 값입니다. 에이전트는 쓰지 않았습니다.</p>
+</main><!--report-folder-bar--><div id="rfbar" style="position:fixed;top:12px;right:14px;z-index:2147483647;display:flex;gap:6px;font:600 13px/1 system-ui,sans-serif"><a href="reportfolder:C%3A/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0" title="C:\Users\lacos\Desktop\Claude\claude-cli-launcher\외부오더-보고" style="padding:8px 12px;border-radius:999px;background:#1d1d1f;color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">원본 폴더 열기</a><a href="file:///C:/Users/lacos/Desktop/Claude/claude-cli-launcher/%EC%99%B8%EB%B6%80%EC%98%A4%EB%8D%94-%EB%B3%B4%EA%B3%A0/" target="_blank" style="padding:8px 12px;border-radius:999px;background:#fff;color:#1d1d1f;text-decoration:none;border:1px solid #ddd">파일 목록</a></div><!--/report-folder-bar--></body></html>
