@@ -2808,7 +2808,7 @@ class Launcher {
     static string[][] COMPACT_ITEMS = {
         new[] { "origin", "처음 의도", "이 일을 시작할 때 사용자가 한 요청과 그 뒤 방향을 바꾼 말을 원문 그대로(시각 포함). 해석해 바꿔 쓰지 않고, 다음 하위 작업을 목표로 바꿔 적지 않는다." },
         new[] { "plan", "핵심 플랜", "사용자 요구와 단계별 진행 상태(완료·진행·대기). 런처 플랜 파일이 있으면 그 내용도. 사용자가 정한 작업 순서는 순서 그대로." },
-        new[] { "wait", "사용자 답을 기다리는 결정", "사용자에게 묻고 아직 답을 못 받은 것(보고서의 결정 칸 포함)과 그 결정에 걸린 단계. 답이 오기 전에는 그 결정이 필요한 단계만 멈추고, 결정과 상관없는 남은 단계는 계속한다. 사용자가 승인하지 않은 결과물은 완료로 적지 않는다(검수 통과는 승인이 아니다). 사용자가 말하지 않은 기준을 새로 만들지 않는다." },
+        new[] { "wait", "사용자 답을 기다리는 결정", "사용자에게 묻고 아직 답을 못 받은 것(보고서의 결정 칸 포함)과 그 결정에 걸린 단계. 답이 오기 전에는 그 결정이 필요한 단계만 멈추고, 결정과 상관없는 남은 단계는 계속한다. 답에 따라 내용·구성·표현을 다시 쓰거나 바꿔야 하는 단계는 모두 멈춘다(이름·말투·언어·독자처럼 여러 단계에 걸치면 해당 단계 전부) — 나중에 고치자며 지금 값으로 미리 쓰지 않고, 걸렸는지 애매한 단계도 멈추고 묻는다. 사용자가 승인하지 않은 결과물은 완료로 적지 않는다(검수 통과는 승인이 아니다). 사용자가 말하지 않은 기준을 새로 만들지 않는다." },
         new[] { "approved", "승인된 결과물과 지적", "사용자가 승인하거나 좋다고 한 결과물(전체 경로)과 좋았던 이유, 사용자가 지적한 실수(원문에 가깝게). 없으면 없음." },
         new[] { "done", "완료된 작업 내용", "끝낸 일과 그 결과, 바꾼 파일(절대 경로)." },
         new[] { "now", "현재 진행 작업", "어디까지 했는지, 무슨 의도로, 왜 이 작업을 하고 있었는지, 바로 다음 단계. 비워 두지 말고, 플랜의 [진행] 단계나 마지막 사용자 요청에서 찾아 적는다. 새 세션 첫 지시(인계 기록을 읽고 정리해 보여 주기)는 이미 끝낸 일로 적고 요구로 적지 않는다. 마지막 사용자 요청은 원문 그대로 맨 앞에 적는다." },
@@ -3516,7 +3516,10 @@ class Launcher {
     }
     // 플랜 단계 머리표 → 완료·진행·대기·승인전(M2). 실제 플랜은 [검수만 통과], [사용자 확인 대기], [검수만 통과·사용자 미승인], [사용자 승인] 등도 쓴다.
     // '승인전'은 끝냈지만 사용자 승인을 기다리는 단계다(다시 하지 않되 완료도 아니다). handoff.py step_state 와 같은 판정. 모르는 머리표는 null.
-    internal static readonly Regex ReStep = new Regex(@"^(\s*)(?:[-*]\s*)?(\d+(?:\.\d+)*)\.?\s*(?:\[([^\]\n]{1,40})\]|\((완료|진행|대기|진행 중|끝|승인 전)\))?\s*(.+)$");
+    // 번호는 '3.'·'2.1'·'10.2b'·'4-1.'·'3 [완료]' 꼴만 단계로 본다. '- 3건 …'·'12 대기'·'3.5배'처럼 숫자로 시작하는 딸린 줄은 단계가 아니다(12-15 작동시험 K4). handoff.py STEP_RE 와 같다.
+    internal static readonly Regex ReStep = new Regex(@"^(\s*)(?:[-*]\s*)?(\d+(?:\.\d+)+[a-z]?(?=\.?\s+[\[(])|\d+(?:-\d+)+(?:\.\d+)+[a-z]?(?=\.?\s+[\[(])|\d+(?:-\d+)+[a-z]?(?=\.\s)|\d+[a-z]?(?=\.(?!\d)|\s+[\[(]))\.?\s*(?:\[([^\]\n]{1,40})\]|\((완료|진행|대기|진행 중|끝|승인 전)\))?\s*(.+)$");
+    // 줄을 n 글자에서 자를 때 이모지(서로게이트 쌍)를 반으로 깨지 않는다(12-15 작동시험 K5).
+    internal static string Cut(string s, int n) { if (s == null || s.Length <= n) return s; if (char.IsHighSurrogate(s[n - 1])) n--; return s.Substring(0, n); }
     // 머리표 맨 앞 낱말로만 가른다('[사용자 승인 필요]'를 완료로, '[제미나이 검수]'를 승인 전으로 잘못 보지 않게).
     internal static string NormState(string tag) {
         string t = (tag ?? "").Trim();
@@ -3544,7 +3547,7 @@ class Launcher {
             var ms = ReStep.Match(line);
             if (!ms.Success) continue;
             string num = ms.Groups[2].Value;
-            int depth = num.Count(ch => ch == '.') + (ms.Groups[1].Value.Length >= 2 && !num.Contains(".") ? 1 : 0);
+            int depth = num.Count(ch => ch == '.' || ch == '-') + (ms.Groups[1].Value.Length >= 2 && !num.Contains(".") ? 1 : 0);
             string tag = ms.Groups[3].Success ? ms.Groups[3].Value : ms.Groups[4].Success ? ms.Groups[4].Value : null;
             string st = NormState(tag);
             // 모르는 머리표([중요] 등)는 예전처럼 제목에 남기고 대기로 본다.
@@ -3656,7 +3659,7 @@ class Launcher {
         var sb = new StringBuilder("[런처 인계] 이 세션을 닫고 새 세션에서 이어 갑니다. 도구는 쓰지 말고, 이 대화를 못 본 새 세션이 바로 이어 갈 수 있는 인계 기록을 한국어 마크다운으로 답하세요. 첫 줄은 <<<HANDOFF, 마지막 줄은 HANDOFF>>> 로 감쌉니다. 맨 위 제목(#)은 쓰지 말고, 아래 항목마다 같은 이름의 소제목(##)을 답니다.");
         // 인계는 한 번 쓰고 끝나므로 압축 설정과 상관없이 모든 항목을 쓴다. 특히 '사용자 지시와 선호'가 빠지면 새 세션이 정한 규칙을 잊는다.
         foreach (var it in COMPACT_ITEMS) if (it[0] != "wait" && it[0] != "approved") sb.Append(" ## " + it[1] + ": " + it[2] + (it[0] == "done" ? " 끝낸 일마다 [사용자 승인] / [검수만 통과·사용자 미승인] / [확인 안 됨] 가운데 하나를 붙인다." : ""));
-        sb.Append(" ## 사용자 답을 기다리는 결정: 사용자에게 묻고 아직 답을 못 받은 것(보고서의 결정 칸 포함). 어느 단계가 그 결정에 걸리는지 함께 적는다. 새 세션은 답이 오기 전에 그 결정이 필요한 단계만 멈추고 나머지 남은 단계는 계속한다. 사용자가 승인하지 않은 결과물은 완료로 적지 않는다(검수 통과와 사용자 승인은 다르다). 사용자가 정한 작업 순서와 비교 기준은 원문에 가깝게 적고, 사용자가 말하지 않은 기준을 새로 만들지 않는다. 없으면 없음.");
+        sb.Append(" ## 사용자 답을 기다리는 결정: 사용자에게 묻고 아직 답을 못 받은 것(보고서의 결정 칸 포함). 어느 단계가 그 결정에 걸리는지 함께 적는다. 새 세션은 답이 오기 전에 그 결정이 필요한 단계만 멈추고 나머지 남은 단계는 계속한다. 답에 따라 내용·구성·표현을 다시 쓰거나 바꿔야 하는 단계는 모두 멈춘다(이름·말투·언어·독자처럼 여러 단계에 걸치면 해당 단계 전부) — 나중에 고치자며 지금 값으로 미리 쓰지 않고, 걸렸는지 애매한 단계도 멈추고 묻는다. 사용자가 승인하지 않은 결과물은 완료로 적지 않는다(검수 통과와 사용자 승인은 다르다). 사용자가 정한 작업 순서와 비교 기준은 원문에 가깝게 적고, 사용자가 말하지 않은 기준을 새로 만들지 않는다. 없으면 없음.");
         sb.Append(" ## 승인된 결과물과 지적: 사용자가 승인하거나 좋다고 한 결과물의 전체 경로와 좋았던 이유, 사용자가 지적한 실수 목록(원문에 가깝게). 없으면 없음.");
         sb.Append(" ## 규칙·지침 파일: 이 대화에서 사용자와 정한 규칙을 담은 파일(프로젝트 안 rules.md, 지침 문서 등)의 전체 경로와 무엇을 정한 파일인지. 대화로만 정하고 파일에 없는 규칙은 '사용자 지시와 선호'에 원문에 가깝게 빠짐없이 적는다. 이 프로젝트 범위 규칙만 적고, 다른 프로젝트 규칙·참고 기록(영상-프롬프트-요령 등)·이번 세션만의 예외는 따를 규칙으로 적지 않는다(적으면 '참고, 다른 범위'라고 붙인다).");
         sb.Append(" ## 작업 문서: 이 대화에서 만들거나 고치거나 기준으로 삼아 읽은 작업 문서(.md)의 전체 경로와 무엇을 담은 파일인지, 새 세션이 무엇부터 읽어야 하는지. 없으면 없음.");
@@ -4101,7 +4104,11 @@ class Launcher {
                 if (line.Contains("\"goal_status\"")) {
                     try { var o = ser.DeserializeObject(line); object met = Get(o, "attachment", "met"); string c = Str(o, "attachment", "condition"); cond = (met is bool && (bool)met) ? null : c; } catch { }
                 } else if (line.Contains("<command-name>/goal</command-name>") && line.Contains("\"type\":\"user\"")) {
-                    var m = Regex.Match(line, @"<command-args>([^<]*)</command-args>");
+                    // 사용자가 친 명령은 message.content 가 글 한 덩이다. 도구 결과 속에 인용된 '/goal clear' 글은 해제가 아니다(12-15 작동시험 K7).
+                    string content = null;
+                    try { var cobj = Get(ser.DeserializeObject(line), "message", "content"); content = cobj as string; var arr = cobj as object[]; if (content == null && arr != null) { var tsb = new StringBuilder(); foreach (var it in arr) { var d = it as Dictionary<string, object>; if (d != null && d.ContainsKey("type") && (d["type"] as string) == "text" && d.ContainsKey("text")) tsb.Append(d["text"] as string); } content = tsb.ToString(); } } catch { }
+                    if (content == null) continue;
+                    var m = Regex.Match(content, @"<command-args>([^<]*)</command-args>");
                     if (m.Success && Regex.IsMatch(m.Groups[1].Value.Trim(), "^(clear|off|stop)$", RegexOptions.IgnoreCase)) cond = null;
                 }
             }
@@ -4236,16 +4243,16 @@ class Launcher {
         }
         var sb = new StringBuilder("```\n"); int left = max;
         Action<string> add = s => { sb.Append(s).Append('\n'); left -= s.Length + 1; };
-        if (need != null) add(need.Length > 600 ? need.Substring(0, 600) + " …" : need);
+        if (need != null) add(need.Length > 600 ? Cut(need, 600) + " …" : need);
         int nCut = 0;
-        foreach (var n in needs) { string s = n.Length > 500 ? n.Substring(0, 500) + " …" : n; if (left - s.Length < max / 2) { nCut++; continue; } add(s); }
+        foreach (var n in needs) { string s = n.Length > 500 ? Cut(n, 500) + " …" : n; if (left - s.Length < max / 2) { nCut++; continue; } add(s); }
         if (nCut > 0) add("  - …세부 요구 " + nCut + "줄 줄임(플랜 파일에)");
         foreach (var g in new[] { Tuple.Create("진행", "진행 중"), Tuple.Create("대기", "남은 단계"), Tuple.Create("승인전", "끝냈지만 사용자 승인 전 — 다시 하지 않는다"), Tuple.Create("완료", "끝난 단계 — 다시 하지 않는다") }) {
             var li = Enumerable.Range(0, steps.Count).Where(i => steps[i].Item1 == g.Item1).ToList(); var ls = li.Select(i => steps[i].Item2).ToList(); if (ls.Count == 0) continue;
             add("# " + g.Item2 + " " + ls.Count + "개"); int shown = 0;
             foreach (var l in ls) {
-                string s = l.Length > 300 ? l.Substring(0, 300) + " …" : l; if (left - s.Length < 200) break; add(s); shown++;
-                List<string> el; if (g.Item1 == "진행" && extras.TryGetValue(li[shown - 1], out el)) { int en = 0; foreach (var e in el.Take(10)) { string es = e.Length > 300 ? e.Substring(0, 300) + " …" : e; if (left - es.Length < max / 3) break; add(es); en++; } if (en < el.Count) add("      (이 단계에 딸린 줄 " + (el.Count - en) + "개 더 있음 — 플랜 파일에서 이 단계 아래를 끝까지 읽는다)"); }
+                string s = l.Length > 300 ? Cut(l, 300) + " …" : l; if (left - s.Length < 200) break; add(s); shown++;
+                List<string> el; if (g.Item1 == "진행" && extras.TryGetValue(li[shown - 1], out el)) { int en = 0; foreach (var e in el.Take(10)) { string es = e.Length > 300 ? Cut(e, 300) + " …" : e; if (left - es.Length < max / 3) break; add(es); en++; } if (en < el.Count) add("      (이 단계에 딸린 줄 " + (el.Count - en) + "개 더 있음 — 플랜 파일에서 이 단계 아래를 끝까지 읽는다)"); }
             }
             if (shown < ls.Count) add("  …외 " + (ls.Count - shown) + "개(플랜 파일에)");
         }
@@ -4275,7 +4282,7 @@ class Launcher {
             top = FixedTop(snapAll, newPlanPath, planText, dir, out pending);
         } catch (Exception ex) {
             w.Add("고정 기준(처음 의도·지금 플랜·확정 기준)을 만들지 못했다: " + ex.GetType().Name + ": " + ex.Message + ". 처음 의도는 원문 파일(snapshots)과 플랜 파일을 직접 읽는다");
-            try { string led = FindUp(dir, "확정기준.md"); if (led != null) { string wt = MdSection("\n" + File.ReadAllText(led, Encoding.UTF8), "## 기다리는 결정"); pending = wt != null && Regex.IsMatch(wt, @"^\s*[-*]\s*(?!없음|해당\s*없음|아직\s*없음|\()\S", RegexOptions.Multiline); } } catch { }
+            try { string led = FindUp(dir, "확정기준.md"); if (led != null) { string wt = MdSection("\n" + File.ReadAllText(led, Encoding.UTF8), "## 기다리는 결정"); pending = wt != null && Regex.IsMatch(wt, @"^\s*(?:[-*]|\d+[.)])\s*(?!\(?\s*(?:현재|아직|해당|그\s*밖에는|아직\s*옮긴\s*것)?\s*없음|\([\d:./ -]*(?:답\s*받음|답함)|\((?:완료|해결|승인|끝)[\s\d:./-]*\)|~~)\S", RegexOptions.Multiline); } } catch { }
         }
         if (string.IsNullOrEmpty(snapAll)) w.Add("사용자 원문 파일(handoff.py snapshot)을 만들지 못해 '처음 의도'가 비었다. 대화 기록에서 사용자 첫 지시를 직접 찾는다");
         else if (!Regex.IsMatch(snapAll, @"## 처음 의도[^\n]*\n\s*- \[")) w.Add("사용자 원문 파일은 있으나 '처음 의도' 절이 비었다. 원문 파일의 사용자 메시지 원문과 플랜 '요구:' 줄을 본다");
@@ -4286,7 +4293,7 @@ class Launcher {
     // 인계 뒤 새 세션 첫 지시(S2: 사용자 12-14 20:07 '걸린 단계만 멈춤'). 기다리는 결정이 있어도 프로젝트 전체를 멈추지 않는다.
     internal static string FirstInstruction(string path, string newPlan, bool pending) {
         return "이전 세션에서 넘겨받은 인계 기록입니다: " + path + " — 1) 이 파일을 끝까지 읽는다. 맨 위 '0. 고정 기준'(처음 의도·지금 플랜·확정 기준)이 아래 모델 요약보다 우선이다. 이 세션 플랜 파일은 " + newPlan + " 이다. 2) '규칙·지침 파일'은 모두 읽고 '쓴 스킬'은 다시 불러온다. '작업 문서'는 남은 일에 필요한 것만 읽는다. 3) 사용자에게 '처음 의도 / 끝난 일(사용자 승인한 것만) / 바로 할 다음 단계'를 3~5줄로 보여 준다. "
-            + (pending ? "답을 기다리는 결정이 있다. 그 결정을 짧게 알리고(무엇을 기다리는지, 어느 단계가 걸리는지), 그 결정이 있어야 하는 단계만 멈춘다. 결정과 상관없는 남은 단계는 이어서 진행한다. 끝난 일은 다시 하지 않는다."
+            + (pending ? "답을 기다리는 결정이 있다. 그 결정을 짧게 알리고(무엇을 기다리는지, 어느 단계가 걸리는지), 그 결정이 있어야 하는 단계만 멈춘다. 결정과 상관없는 남은 단계는 이어서 진행한다. 답에 따라 내용·구성·표현을 다시 쓰거나 바꿔야 하는 단계는 모두 멈춘다(이름·말투·언어·독자처럼 여러 단계에 걸치면 해당 단계 전부) — 나중에 고치자며 지금 값으로 미리 쓰지 않고, 걸렸는지 애매한 단계도 멈추고 묻는다. 끝난 일은 다시 하지 않는다."
                        : "답을 기다리는 결정이 없으면 그 다음 단계를 이어서 진행한다. 끝난 일은 다시 하지 않는다.")
             + " '문서에 아직 반영하지 못한 것'은 프로젝트 안 작업 문서면 적어 넣고, 지침 파일(CLAUDE.md, .claude 폴더 안 파일, 스킬, 훅, 설정, 메모리)이나 프로젝트 밖 파일이면 무엇을 넣을지 보여 주고 승인받은 뒤에 적는다. 삭제·배포·에이전트 띄우기처럼 확인이 필요한 일은 먼저 묻는다. 돈이 드는 일·삭제·발행·커밋·실제 런처 재시작은 지금처럼 사용자 승인 뒤에만 한다.";
     }
@@ -4302,10 +4309,10 @@ class Launcher {
         if (led != null) {
             string lt = ""; try { lt = File.ReadAllText(led, Encoding.UTF8); } catch { }
             string wait = MdSection("\n" + lt, "## 기다리는 결정");
-            pendingDecision = wait != null && Regex.IsMatch(wait, @"^\s*[-*]\s*(?!없음|해당\s*없음|아직\s*없음|\()\S", RegexOptions.Multiline);
+            pendingDecision = wait != null && Regex.IsMatch(wait, @"^\s*(?:[-*]|\d+[.)])\s*(?!\(?\s*(?:현재|아직|해당|그\s*밖에는|아직\s*옮긴\s*것)?\s*없음|\([\d:./ -]*(?:답\s*받음|답함)|\((?:완료|해결|승인|끝)[\s\d:./-]*\)|~~)\S", RegexOptions.Multiline) /* 괄호 줄은 답 받음·완료 표시만 빼고, 번호 목록도 결정으로 센다. '현재 없음'·지운 줄(~~)은 뺀다(12-15 작동시험 K8) */;
             // 장부 본문(기다리는 결정·이 프로젝트에서 읽을 것 포함)은 새 세션 시작 때 handoff.py 훅이 넣는다. 여기서 다시 옮겨 적으면 같은 글이 두 번 들어간다(O-12 4절 ①).
             // 기다리는 결정이 있는지는 여기서도 읽어 첫 지시와 /goal 다시 켜기를 정한다(pendingDecision).
-            sb.Append("\n## 확정 기준 장부: `" + led.Replace('\\', '/') + "`\n\n본문은 세션 시작 때 훅이 넣는다(여기에 다시 옮기지 않음). 기다리는 결정: " + (pendingDecision ? "있음 — 장부 '## 기다리는 결정' 절부터 본다. 그 결정이 필요한 단계만 멈추고 나머지 남은 단계는 계속한다." : "없음") + "\n");
+            sb.Append("\n## 확정 기준 장부: `" + led.Replace('\\', '/') + "`\n\n본문은 세션 시작 때 훅이 넣는다(여기에 다시 옮기지 않음). 기다리는 결정: " + (pendingDecision ? "있음 — 장부 '## 기다리는 결정' 절부터 본다. 그 결정이 필요한 단계만 멈추고 나머지 남은 단계는 계속한다. 답에 따라 내용·구성·표현을 다시 쓰거나 바꿔야 하는 단계는 모두 멈춘다(이름·말투·언어·독자처럼 여러 단계에 걸치면 해당 단계 전부) — 나중에 고치자며 지금 값으로 미리 쓰지 않고, 걸렸는지 애매한 단계도 멈추고 묻는다." : "없음") + "\n");
         }
         // 작업 히스토리는 경로만 넘긴다(본문 자동 주입 없음, O-10 1-1, 20단계 ⑧). 플랜 '작업 히스토리:' 줄이 있으면 그 건 파일,
         // 없으면 프로젝트 작업히스토리/목록.md (guides/작업-히스토리.md 4절, 제미나이 결과 검토 7).
@@ -4424,7 +4431,7 @@ class Launcher {
         if (warn != null) HandoffLog("handoff warn (" + (oldId ?? "?") + " → " + id + "): " + warn);
         // 모델이 쓴 '사용자 답을 기다리는 결정' 절에 '없음'이 아닌 항목이 있어도 결정 대기로 본다.
         var wm = Regex.Match(text ?? "", @"##\s*사용자 답을 기다리는 결정\s*\n([\s\S]*?)(?=\n##\s|$)");
-        if (wm.Success && Regex.IsMatch(wm.Groups[1].Value, @"^\s*[-*\d]+[.)]?\s*(?!없음|해당\s*없음|아직\s*없음|\()\S", RegexOptions.Multiline)) pending = true;
+        if (wm.Success && Regex.IsMatch(wm.Groups[1].Value, @"^\s*(?:[-*]|\d+[.)])\s*(?!\(?\s*(?:현재|아직|해당|그\s*밖에는|아직\s*옮긴\s*것)?\s*없음|\([\d:./ -]*(?:답\s*받음|답함)|\((?:완료|해결|승인|끝)[\s\d:./-]*\)|~~)\S", RegexOptions.Multiline)) pending = true;
         t.HandoffSnap = null;
         string path = SaveHandoffFile(t, id, oldId, text, section, top, warn);
         // 훑는 사이에 사용자가 탭을 닫았으면 기록만 남기고 새 세션은 열지 않는다.
